@@ -714,19 +714,40 @@ td.col-comp { background: rgba(107, 226, 178, 0.08); border-left: 1px solid rgba
 .bench-kpi small { font-size: 12px; color: var(--champagne); }
 
 /* Team & CTA */
+.team-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
 .avatar {
-  width: 46px;
-  height: 46px;
-  border-radius: 14px;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-family: var(--mono);
   font-weight: 800;
-  font-size: 15px;
+  font-size: 16px;
   color: #081310;
   background: linear-gradient(135deg, var(--champagne), var(--coral-soft));
-  margin-bottom: 12px;
+  margin-bottom: 14px;
+  overflow: hidden;
+  border: 2px solid rgba(232, 199, 155, 0.55);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.38), 0 0 0 3px rgba(232, 199, 155, 0.10);
+  flex-shrink: 0;
+}
+.avatar-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+}
+.avatar-anon {
+  background: radial-gradient(circle at 35% 30%, #1c3d34 0%, #0b1c17 100%);
+  color: var(--champagne);
+  border-color: rgba(232, 199, 155, 0.34);
 }
 .card h3 { font-size: 18px; color: var(--ivory); margin-bottom: 4px; }
 .card p { font-size: 14px; color: #b8c9c2; }
