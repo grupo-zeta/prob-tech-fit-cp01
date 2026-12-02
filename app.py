@@ -1102,7 +1102,7 @@ def set_startup(enabled):
 
 
 def open_window(startup=False):
-    url = f'http://127.0.0.1:{PORT}/?v=4.2.0' + ('&startup=1' if startup else '')
+    url = f'http://127.0.0.1:{PORT}/?panel=1&v=4.2.0' if not startup else f'http://127.0.0.1:{PORT}/?v=4.2.0&startup=1'
     open_app_window(url, DATA_ROOT)
 
 
@@ -1614,21 +1614,22 @@ def main():
             time.sleep(1)
             server.store.tick()
             server.store.context.tick()
-            if os.name == 'nt' and not args.no_tray:
-                try:
-                    sync_window_frame()
-                except Exception:
-                    pass
 
     threading.Thread(target=collect, daemon=True).start()
     tray_script = ASSETS / 'tray.ps1' if (ASSETS / 'tray.ps1').is_file() else (ROOT / '_internal' / 'tray.ps1')
-    if os.name == 'nt' and not args.no_tray and tray_script.is_file():
+    has_win_desktop_widget = os.name == 'nt' and not args.no_tray and tray_script.is_file()
+    if has_win_desktop_widget:
         subprocess.Popen(
             ['powershell.exe', '-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', str(tray_script), str(PORT)],
             creationflags=0x08000000,
         )
-    if not args.no_open and (args.open or args.startup or FROZEN):
-        threading.Timer(0.7, lambda: open_window(args.startup)).start()
+    # No Windows com widget nativo de Area de Trabalho ativo, --startup/padrao abre SOMENTE o relogio sem quadro;
+    # a janela do painel so abre quando --open for explicitamente solicitado (ou em macOS/Linux).
+    should_open_browser = (not args.no_open) and (
+        args.open if has_win_desktop_widget else (args.open or args.startup or FROZEN)
+    )
+    if should_open_browser:
+        threading.Timer(0.7, lambda: open_window(args.startup and not args.open)).start()
     if sys.stdout is not None:
         print(f'Compasso ({get_os_label()}) em http://127.0.0.1:{PORT}', flush=True)
         print(f'Estúdio Web Alba: http://127.0.0.1:{PORT}/site.html', flush=True)

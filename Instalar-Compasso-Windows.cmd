@@ -44,9 +44,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ^
   "foreach ($lnkPath in $targets) { " ^
   "  $sc = $ws.CreateShortcut($lnkPath); " ^
   "  $sc.TargetPath = 'wscript.exe'; " ^
-  "  $sc.Arguments = '\"' + $vbs + '\" --open'; " ^
+  "  $sc.Arguments = '\"' + $vbs + '\" --startup'; " ^
   "  $sc.WorkingDirectory = $root; " ^
-  "  $sc.Description = 'Compasso Cognitivo 4.2 PRO - Aprendizagem Autorregulada'; " ^
+  "  $sc.Description = 'Compasso Cognitivo 4.2 PRO - Relogio na Area de Trabalho'; " ^
   "  if (Test-Path $ico) { $sc.IconLocation = $ico + ',0' }; " ^
   "  $sc.Save(); " ^
   "}; " ^
@@ -66,8 +66,8 @@ echo      sem janela preta de terminal, com icone na bandeja e feedback automati
 echo.
 
 if "%SILENT%"=="0" (
-  start "" wscript.exe "%VBS%" --open
-  echo Compasso iniciado! Voce ja pode fechar esta janela.
+  start "" wscript.exe "%VBS%" --startup
+  echo Compasso iniciado na Area de Trabalho! Voce ja pode fechar esta janela.
   timeout /t 4 >nul
 )
 exit /b 0

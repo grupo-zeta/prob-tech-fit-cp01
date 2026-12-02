@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0"
 if exist "%~dp0Iniciar-Compasso.vbs" (
   if "%~1"=="" (
-    start "" wscript.exe "%~dp0Iniciar-Compasso.vbs" --open
+    start "" wscript.exe "%~dp0Iniciar-Compasso.vbs" --startup
   ) else (
     start "" wscript.exe "%~dp0Iniciar-Compasso.vbs" %*
   )

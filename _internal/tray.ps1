@@ -267,36 +267,36 @@ function Invoke-CompassoPost([string]$Action, [string]$Body = '{}') {
 }
 
 # ==============================================================================
-# WIDGET CIRCULAR COMPACTO (FIXO NA AREA DE TRABALHO, SEM COBRIR OUTROS APPS)
+# WIDGET CIRCULAR TRANSLUCIDO ALBA (FIXO NA AREA DE TRABALHO, SEM QUADRO)
 # ==============================================================================
 [xml]$xaml = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="CompassoWidget" Width="218" Height="220"
+        Title="CompassoWidget" Width="264" Height="272"
         WindowStyle="None" AllowsTransparency="True" Background="{x:Null}"
         Topmost="False" ShowInTaskbar="False" ShowActivated="False" ResizeMode="NoResize">
   <Window.Resources>
     <Style x:Key="CircleIconBtn" TargetType="Button">
-      <Setter Property="Width" Value="22"/>
-      <Setter Property="Height" Value="22"/>
-      <Setter Property="Foreground" Value="#E5E7EB"/>
-      <Setter Property="FontSize" Value="10"/>
+      <Setter Property="Width" Value="24"/>
+      <Setter Property="Height" Value="24"/>
+      <Setter Property="Foreground" Value="#F3E5CE"/>
+      <Setter Property="FontSize" Value="10.5"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="Bd" CornerRadius="11" Background="#D8161B24" BorderBrush="#35FFFFFF" BorderThickness="1">
+            <Border x:Name="Bd" CornerRadius="12" Background="#CC162523" BorderBrush="#55EFD9B8" BorderThickness="1">
               <Border.Effect>
-                <DropShadowEffect BlurRadius="6" ShadowDepth="1.5" Opacity="0.4" Color="Black"/>
+                <DropShadowEffect BlurRadius="8" ShadowDepth="1.5" Opacity="0.38" Color="Black"/>
               </Border.Effect>
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="#F97316"/>
-                <Setter TargetName="Bd" Property="BorderBrush" Value="#FB923C"/>
-                <Setter Property="Foreground" Value="#FFFFFF"/>
+                <Setter TargetName="Bd" Property="Background" Value="#E8FF9B57"/>
+                <Setter TargetName="Bd" Property="BorderBrush" Value="#FFFBF0DE"/>
+                <Setter Property="Foreground" Value="#162523"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -304,8 +304,8 @@ function Invoke-CompassoPost([string]$Action, [string]$Body = '{}') {
       </Setter>
     </Style>
     <Style x:Key="CloseIconBtn" TargetType="Button">
-      <Setter Property="Width" Value="22"/>
-      <Setter Property="Height" Value="22"/>
+      <Setter Property="Width" Value="24"/>
+      <Setter Property="Height" Value="24"/>
       <Setter Property="Foreground" Value="#FCA5A5"/>
       <Setter Property="FontSize" Value="9.5"/>
       <Setter Property="FontWeight" Value="Bold"/>
@@ -313,9 +313,9 @@ function Invoke-CompassoPost([string]$Action, [string]$Body = '{}') {
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="Bd" CornerRadius="11" Background="#D81A161C" BorderBrush="#48F87171" BorderThickness="1">
+            <Border x:Name="Bd" CornerRadius="12" Background="#CC20181C" BorderBrush="#55F87171" BorderThickness="1">
               <Border.Effect>
-                <DropShadowEffect BlurRadius="6" ShadowDepth="1.5" Opacity="0.4" Color="Black"/>
+                <DropShadowEffect BlurRadius="8" ShadowDepth="1.5" Opacity="0.38" Color="Black"/>
               </Border.Effect>
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
@@ -330,11 +330,39 @@ function Invoke-CompassoPost([string]$Action, [string]$Body = '{}') {
         </Setter.Value>
       </Setter>
     </Style>
+    <Style x:Key="AppPillBtn" TargetType="Button">
+      <Setter Property="Foreground" Value="#F3E7D4"/>
+      <Setter Property="FontSize" Value="9.3"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Padding" Value="7,3.5"/>
+      <Setter Property="Margin" Value="2,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Bd" CornerRadius="10" Background="#20EFD9B8" BorderBrush="#38EFD9B8" BorderThickness="0.8" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="#FBF0DE"/>
+                <Setter TargetName="Bd" Property="BorderBrush" Value="#FBF0DE"/>
+                <Setter Property="Foreground" Value="#162523"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.38"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style x:Key="DockPillBtn" TargetType="Button">
-      <Setter Property="Foreground" Value="#CBD5E1"/>
+      <Setter Property="Foreground" Value="#D6D3CD"/>
       <Setter Property="FontSize" Value="9"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="Padding" Value="5.5,3"/>
+      <Setter Property="Padding" Value="6,3"/>
+      <Setter Property="Margin" Value="1,0"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
@@ -344,8 +372,8 @@ function Invoke-CompassoPost([string]$Action, [string]$Body = '{}') {
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="#26FFFFFF"/>
-                <Setter Property="Foreground" Value="#FFFFFF"/>
+                <Setter TargetName="Bd" Property="Background" Value="#28EFD9B8"/>
+                <Setter Property="Foreground" Value="#FFFDF8"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Opacity" Value="0.38"/>
@@ -357,107 +385,122 @@ function Invoke-CompassoPost([string]$Action, [string]$Body = '{}') {
     </Style>
   </Window.Resources>
 
-  <Canvas x:Name="WidgetRoot" Width="218" Height="220" Opacity="0.62">
-    <Border x:Name="HoverBridge" Canvas.Left="4" Canvas.Top="2" Width="210" Height="214" CornerRadius="20"
+  <Canvas x:Name="WidgetRoot" Width="264" Height="272" Opacity="0.60">
+    <Border x:Name="HoverBridge" Canvas.Left="2" Canvas.Top="2" Width="260" Height="268" CornerRadius="22"
             Background="#01000000" Visibility="Collapsed"/>
 
-    <Grid x:Name="DialShell" Canvas.Left="28" Canvas.Top="8" Width="136" Height="136" Cursor="SizeAll">
+    <!-- MOSTRADOR CIRCULAR ALBA (SEM QUADRO EXTERNO, TRANSLUCIDO) -->
+    <Grid x:Name="DialShell" Canvas.Left="62" Canvas.Top="8" Width="140" Height="140" Cursor="SizeAll">
       <Grid.Effect>
-        <DropShadowEffect BlurRadius="12" ShadowDepth="3" Opacity="0.4" Color="Black"/>
+        <DropShadowEffect BlurRadius="14" ShadowDepth="2.5" Opacity="0.34" Color="Black"/>
       </Grid.Effect>
 
-      <Ellipse Stroke="#884B5565" StrokeThickness="1.2">
+      <Ellipse Stroke="#8CEFD9B8" StrokeThickness="1.3">
         <Ellipse.Fill>
           <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#C43B4352" Offset="0"/>
-            <GradientStop Color="#CE1C222B" Offset="0.5"/>
-            <GradientStop Color="#D80B0D12" Offset="1"/>
+            <GradientStop Color="#A82D4742" Offset="0"/>
+            <GradientStop Color="#B8192A28" Offset="0.52"/>
+            <GradientStop Color="#C40E1918" Offset="1"/>
           </LinearGradientBrush>
         </Ellipse.Fill>
       </Ellipse>
 
-      <Ellipse Margin="5" Stroke="#782E3644" StrokeThickness="0.9">
+      <Ellipse Margin="5" Stroke="#55EFD9B8" StrokeThickness="0.8">
         <Ellipse.Fill>
-          <RadialGradientBrush Center="0.5,0.4" GradientOrigin="0.5,0.4" RadiusX="0.62" RadiusY="0.62">
-            <GradientStop Color="#C41E2430" Offset="0"/>
-            <GradientStop Color="#CE0F1319" Offset="0.7"/>
-            <GradientStop Color="#DA07090C" Offset="1"/>
+          <RadialGradientBrush Center="0.5,0.38" GradientOrigin="0.5,0.38" RadiusX="0.65" RadiusY="0.65">
+            <GradientStop Color="#A8243A37" Offset="0"/>
+            <GradientStop Color="#B6142321" Offset="0.68"/>
+            <GradientStop Color="#C60B1413" Offset="1"/>
           </RadialGradientBrush>
         </Ellipse.Fill>
       </Ellipse>
 
-      <Ellipse Margin="8" Stroke="#12FFFFFF" StrokeThickness="1.5" Fill="Transparent"/>
-      <Path x:Name="ProgressArc" Stroke="#F97316" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-      <Canvas x:Name="TicksCanvas" Width="136" Height="136"/>
+      <Ellipse Margin="8.5" Stroke="#1EEFD9B8" StrokeThickness="1.4" Fill="Transparent"/>
+      <Path x:Name="ProgressArc" Stroke="#EFD9B8" StrokeThickness="2.1" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+      <Canvas x:Name="TicksCanvas" Width="140" Height="140"/>
 
-      <Path Data="M 19,50 A 55,48 0 0 1 117,50 A 60,36 0 0 0 19,50 Z" Opacity="0.14" IsHitTestVisible="False">
+      <Path Data="M 19,52 A 57,50 0 0 1 121,52 A 62,38 0 0 0 19,52 Z" Opacity="0.16" IsHitTestVisible="False">
         <Path.Fill>
           <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
-            <GradientStop Color="#FFFFFFFF" Offset="0"/>
-            <GradientStop Color="#00FFFFFF" Offset="1"/>
+            <GradientStop Color="#FFFFF5E6" Offset="0"/>
+            <GradientStop Color="#00FFF5E6" Offset="1"/>
           </LinearGradientBrush>
         </Path.Fill>
       </Path>
 
-      <TextBlock Text="12" Foreground="#E5E7EB" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,14,0,0" IsHitTestVisible="False"/>
-      <TextBlock Text="6" Foreground="#E5E7EB" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,13" IsHitTestVisible="False"/>
-      <TextBlock Text="9" Foreground="#E5E7EB" FontSize="10" FontWeight="Bold" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="15,0,0,0" IsHitTestVisible="False"/>
-      <TextBlock Text="3" Foreground="#E5E7EB" FontSize="10" FontWeight="Bold" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,15,0" IsHitTestVisible="False"/>
+      <TextBlock Text="12" Foreground="#F4ECE0" FontSize="10" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,14,0,0" IsHitTestVisible="False"/>
+      <TextBlock Text="6" Foreground="#F4ECE0" FontSize="10" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,13" IsHitTestVisible="False"/>
+      <TextBlock Text="9" Foreground="#F4ECE0" FontSize="10" FontWeight="SemiBold" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="15,0,0,0" IsHitTestVisible="False"/>
+      <TextBlock Text="3" Foreground="#F4ECE0" FontSize="10" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,15,0" IsHitTestVisible="False"/>
 
       <StackPanel HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,31,0,0" IsHitTestVisible="False">
-        <Grid Width="11" Height="11" HorizontalAlignment="Center" Margin="0,0,0,1">
-          <Ellipse Stroke="#E5E7EB" StrokeThickness="1.1" Opacity="0.85"/>
-          <Ellipse Margin="1.2" Stroke="#F97316" StrokeThickness="0.9" RenderTransformOrigin="0.5,0.5">
+        <Grid Width="12" Height="12" HorizontalAlignment="Center" Margin="0,0,0,1">
+          <Ellipse Stroke="#EFD9B8" StrokeThickness="1.0" Opacity="0.82"/>
+          <Ellipse Margin="1.3" Stroke="#FF9B57" StrokeThickness="1.0" RenderTransformOrigin="0.5,0.5">
             <Ellipse.RenderTransform><RotateTransform Angle="-32"/></Ellipse.RenderTransform>
           </Ellipse>
-          <Ellipse Width="2.4" Height="2.4" Fill="#F97316"/>
+          <Ellipse Width="2.5" Height="2.5" Fill="#FFD4A5"/>
         </Grid>
-        <TextBlock HorizontalAlignment="Center" FontSize="8" FontWeight="Bold">
-          <Run Text="compasso" Foreground="#D1D5DB"/><Run Text="." Foreground="#F97316"/>
+        <TextBlock HorizontalAlignment="Center" FontSize="8.2" FontWeight="SemiBold">
+          <Run Text="compasso" Foreground="#FBF4E8"/><Run Text="." Foreground="#FF9B57"/>
         </TextBlock>
-        <TextBlock x:Name="DialSubMode" Text="HORA LOCAL" Foreground="#9CA3AF" FontSize="5.4" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+        <TextBlock x:Name="DialSubMode" Text="HORA LOCAL" Foreground="#B5C4BE" FontSize="5.4" FontWeight="SemiBold" HorizontalAlignment="Center"/>
       </StackPanel>
 
       <StackPanel HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,26" IsHitTestVisible="False">
-        <TextBlock x:Name="DialDigital" Text="--:--" Foreground="#A5AEBB" FontFamily="Consolas, Segoe UI" FontSize="8.8" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-        <TextBlock x:Name="DialStatus" Text="IA ATIVA" Foreground="#FB923C" FontFamily="Consolas, Segoe UI" FontSize="5.8" FontWeight="Bold" HorizontalAlignment="Center"/>
+        <TextBlock x:Name="DialDigital" Text="--:--" Foreground="#EFE6D8" FontFamily="Consolas, Segoe UI" FontSize="9" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+        <TextBlock x:Name="DialStatus" Text="IA ATIVA" Foreground="#8FD1B5" FontFamily="Consolas, Segoe UI" FontSize="5.8" FontWeight="Bold" HorizontalAlignment="Center"/>
       </StackPanel>
 
-      <Line x:Name="HourHand" X1="68" Y1="73" X2="68" Y2="39" Stroke="#E5E7EB" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" IsHitTestVisible="False">
-        <Line.RenderTransform><RotateTransform x:Name="HourRot" CenterX="68" CenterY="68" Angle="0"/></Line.RenderTransform>
+      <Line x:Name="HourHand" X1="70" Y1="75" X2="70" Y2="40" Stroke="#FBF4E8" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" IsHitTestVisible="False">
+        <Line.RenderTransform><RotateTransform x:Name="HourRot" CenterX="70" CenterY="70" Angle="0"/></Line.RenderTransform>
       </Line>
-      <Line x:Name="MinHand" X1="68" Y1="76" X2="68" Y2="27" Stroke="#F3F4F6" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" IsHitTestVisible="False">
-        <Line.RenderTransform><RotateTransform x:Name="MinRot" CenterX="68" CenterY="68" Angle="0"/></Line.RenderTransform>
+      <Line x:Name="MinHand" X1="70" Y1="78" X2="70" Y2="28" Stroke="#EFD9B8" StrokeThickness="2.1" StrokeStartLineCap="Round" StrokeEndLineCap="Round" IsHitTestVisible="False">
+        <Line.RenderTransform><RotateTransform x:Name="MinRot" CenterX="70" CenterY="70" Angle="0"/></Line.RenderTransform>
       </Line>
-      <Line x:Name="SecHand" X1="68" Y1="80" X2="68" Y2="20" Stroke="#F97316" StrokeThickness="1.1" StrokeStartLineCap="Round" StrokeEndLineCap="Round" IsHitTestVisible="False">
-        <Line.RenderTransform><RotateTransform x:Name="SecRot" CenterX="68" CenterY="68" Angle="0"/></Line.RenderTransform>
+      <Line x:Name="SecHand" X1="70" Y1="82" X2="70" Y2="21" Stroke="#FF9B57" StrokeThickness="1.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" IsHitTestVisible="False">
+        <Line.RenderTransform><RotateTransform x:Name="SecRot" CenterX="70" CenterY="70" Angle="0"/></Line.RenderTransform>
       </Line>
 
-      <Ellipse Width="7.5" Height="7.5" Fill="#262C37" Stroke="#E5E7EB" StrokeThickness="1.1" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
-      <Ellipse Width="3.2" Height="3.2" Fill="#F97316" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
+      <Ellipse Width="7.5" Height="7.5" Fill="#1B2E2B" Stroke="#EFD9B8" StrokeThickness="1.2" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
+      <Ellipse Width="3.2" Height="3.2" Fill="#FF9B57" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
     </Grid>
 
-    <Canvas x:Name="HoverControls" Width="218" Height="220" Opacity="0" IsHitTestVisible="False">
-      <Button x:Name="BtnHideWidget" Canvas.Left="151" Canvas.Top="17" Style="{StaticResource CloseIconBtn}" Content="&#x2715;" ToolTip="Tirar rel&#x00F3;gio da tela (continua na bandeja)"/>
-      <Button x:Name="BtnOpenPanel" Canvas.Left="167" Canvas.Top="57" Style="{StaticResource CircleIconBtn}" Content="&#x2197;" ToolTip="Abrir Painel Completo"/>
-      <Button x:Name="BtnToggleHands" Canvas.Left="160" Canvas.Top="99" Style="{StaticResource CircleIconBtn}" Content="&#x21C4;" ToolTip="Alternar ponteiros: Hora Local / Sess&#x00E3;o"/>
+    <!-- OPCOES DA APLICACAO REVELADAS SUAVEMENTE AO PASSAR O MOUSE -->
+    <Canvas x:Name="HoverControls" Width="264" Height="272" Opacity="0" IsHitTestVisible="False">
+      <Button x:Name="BtnHideWidget" Canvas.Left="206" Canvas.Top="18" Style="{StaticResource CloseIconBtn}" Content="&#x2715;" ToolTip="Ocultar rel&#x00F3;gio (continua na bandeja)"/>
+      <Button x:Name="BtnOpenPanel" Canvas.Left="216" Canvas.Top="60" Style="{StaticResource CircleIconBtn}" Content="&#x2197;" ToolTip="Abrir Painel Completo"/>
+      <Button x:Name="BtnToggleHands" Canvas.Left="208" Canvas.Top="104" Style="{StaticResource CircleIconBtn}" Content="&#x21C4;" ToolTip="Alternar ponteiros: Hora Local / Sess&#x00E3;o"/>
 
-      <StackPanel Canvas.Left="3" Canvas.Top="149" Width="212" HorizontalAlignment="Center">
-        <Border HorizontalAlignment="Center" CornerRadius="9" Background="#CC10141C" BorderBrush="#22FFFFFF" BorderThickness="1" Padding="8,2.5" Margin="0,0,0,4">
+      <StackPanel Canvas.Left="4" Canvas.Top="154" Width="256" HorizontalAlignment="Center">
+        <Border HorizontalAlignment="Center" CornerRadius="10" Background="#CC12201E" BorderBrush="#40EFD9B8" BorderThickness="0.9" Padding="9,3" Margin="0,0,0,5">
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-            <Ellipse x:Name="WhisperDot" Width="5.5" Height="5.5" Fill="#10B981" VerticalAlignment="Center" Margin="0,0,5,0"/>
-            <TextBlock x:Name="HoverWhisper" Text="Observa&#x00E7;&#x00E3;o silenciosa" Foreground="#E5E7EB" FontSize="9.2" FontWeight="SemiBold"/>
+            <Ellipse x:Name="WhisperDot" Width="6" Height="6" Fill="#8FD1B5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <TextBlock x:Name="HoverWhisper" Text="Autom&#x00E1;tico &#x00B7; gerando feedback" Foreground="#F4ECE0" FontSize="9.3" FontWeight="SemiBold"/>
           </StackPanel>
         </Border>
-        <Border HorizontalAlignment="Center" CornerRadius="12" Background="#E6131822" BorderBrush="#33FFFFFF" BorderThickness="1" Padding="3,1.5">
+
+        <!-- Linha 1: Funcoes principais do Compasso em 1 clique -->
+        <Border HorizontalAlignment="Center" CornerRadius="13" Background="#D812201E" BorderBrush="#48EFD9B8" BorderThickness="1" Padding="4,3.5" Margin="0,0,0,4">
           <Border.Effect>
-            <DropShadowEffect BlurRadius="8" ShadowDepth="2" Opacity="0.4" Color="Black"/>
+            <DropShadowEffect BlurRadius="10" ShadowDepth="2" Opacity="0.38" Color="Black"/>
           </Border.Effect>
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+            <Button x:Name="BtnOpenMentor" Style="{StaticResource AppPillBtn}" Content="&#x2726; Mentor" ToolTip="Abrir Mentor Cient&#x00ED;fico e micro-pr&#x00E1;ticas"/>
+            <Button x:Name="BtnOpenVoice" Style="{StaticResource AppPillBtn}" Content="Voz" ToolTip="Abrir comandos de voz e di&#x00E1;logo local"/>
+            <Button x:Name="BtnOpenBreathe" Style="{StaticResource AppPillBtn}" Content="Respirar" ToolTip="Iniciar pausa guiada de respira&#x00E7;&#x00E3;o (1 min)"/>
+            <Button x:Name="BtnOpenReport" Style="{StaticResource AppPillBtn}" Content="Relat&#x00F3;rio" ToolTip="Abrir Desempenho, Narrativa e PDF"/>
+          </StackPanel>
+        </Border>
+
+        <!-- Linha 2: Controle rapido da sessao e painel -->
+        <Border HorizontalAlignment="Center" CornerRadius="12" Background="#D612201E" BorderBrush="#35EFD9B8" BorderThickness="0.9" Padding="4,2">
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+            <Button x:Name="BtnOpenPanelDock" Style="{StaticResource DockPillBtn}" Content="Painel"/>
             <Button x:Name="BtnTogglePause" Style="{StaticResource DockPillBtn}" Content="Pausar"/>
             <Button x:Name="BtnFinish" Style="{StaticResource DockPillBtn}" Content="Salvar"/>
             <Button x:Name="BtnCancel" Style="{StaticResource DockPillBtn}" Content="Descartar" Foreground="#FCA5A5"/>
-            <Button x:Name="BtnShutdown" Style="{StaticResource DockPillBtn}" Content="Encerrar" Foreground="#FDA4AF" ToolTip="Encerrar Compasso completamente"/>
+            <Button x:Name="BtnShutdown" Style="{StaticResource DockPillBtn}" Content="Sair" Foreground="#FDA4AF" ToolTip="Encerrar Compasso completamente"/>
           </StackPanel>
         </Border>
       </StackPanel>
@@ -625,28 +668,33 @@ $DialStatus    = $win.FindName('DialStatus')
 $HoverControls = $win.FindName('HoverControls')
 $WhisperDot    = $win.FindName('WhisperDot')
 $HoverWhisper  = $win.FindName('HoverWhisper')
-$BtnHideWidget = $win.FindName('BtnHideWidget')
-$BtnOpenPanel  = $win.FindName('BtnOpenPanel')
-$BtnToggleHands= $win.FindName('BtnToggleHands')
-$BtnTogglePause= $win.FindName('BtnTogglePause')
-$BtnFinish     = $win.FindName('BtnFinish')
-$BtnCancel     = $win.FindName('BtnCancel')
-$BtnShutdown   = $win.FindName('BtnShutdown')
+$BtnHideWidget   = $win.FindName('BtnHideWidget')
+$BtnOpenPanel    = $win.FindName('BtnOpenPanel')
+$BtnToggleHands  = $win.FindName('BtnToggleHands')
+$BtnOpenMentor   = $win.FindName('BtnOpenMentor')
+$BtnOpenVoice    = $win.FindName('BtnOpenVoice')
+$BtnOpenBreathe  = $win.FindName('BtnOpenBreathe')
+$BtnOpenReport   = $win.FindName('BtnOpenReport')
+$BtnOpenPanelDock= $win.FindName('BtnOpenPanelDock')
+$BtnTogglePause  = $win.FindName('BtnTogglePause')
+$BtnFinish       = $win.FindName('BtnFinish')
+$BtnCancel       = $win.FindName('BtnCancel')
+$BtnShutdown     = $win.FindName('BtnShutdown')
 
-# Desenha os 60 marcadores proporcionais ao mostrador de 136x136
+# Desenha os 60 marcadores proporcionais ao mostrador de 140x140 (estetica Alba)
 for ($i = 0; $i -lt 60; $i++) {
     if ($i % 15 -eq 0) { continue }
     $isHour = ($i % 5 -eq 0)
     $ang = ($i * 6 - 90) * [Math]::PI / 180.0
-    $rOut = 55.5
-    $rIn = if ($isHour) { 50.0 } else { 53.0 }
+    $rOut = 57.5
+    $rIn = if ($isHour) { 51.5 } else { 54.8 }
     $ln = New-Object System.Windows.Shapes.Line
-    $ln.X1 = 68.0 + $rIn * [Math]::Cos($ang)
-    $ln.Y1 = 68.0 + $rIn * [Math]::Sin($ang)
-    $ln.X2 = 68.0 + $rOut * [Math]::Cos($ang)
-    $ln.Y2 = 68.0 + $rOut * [Math]::Sin($ang)
-    $ln.Stroke = if ($isHour) { [System.Windows.Media.BrushConverter]::new().ConvertFromString('#CBD5E1') } else { [System.Windows.Media.BrushConverter]::new().ConvertFromString('#4B5563') }
-    $ln.StrokeThickness = if ($isHour) { 1.3 } else { 0.8 }
+    $ln.X1 = 70.0 + $rIn * [Math]::Cos($ang)
+    $ln.Y1 = 70.0 + $rIn * [Math]::Sin($ang)
+    $ln.X2 = 70.0 + $rOut * [Math]::Cos($ang)
+    $ln.Y2 = 70.0 + $rOut * [Math]::Sin($ang)
+    $ln.Stroke = if ($isHour) { [System.Windows.Media.BrushConverter]::new().ConvertFromString('#D8EFD9B8') } else { [System.Windows.Media.BrushConverter]::new().ConvertFromString('#55D6CDBF') }
+    $ln.StrokeThickness = if ($isHour) { 1.35 } else { 0.85 }
     $ln.StrokeStartLineCap = [System.Windows.Media.PenLineCap]::Round
     $ln.StrokeEndLineCap = [System.Windows.Media.PenLineCap]::Round
     $ln.IsHitTestVisible = $false
@@ -656,8 +704,8 @@ for ($i = 0; $i -lt 60; $i++) {
 function Set-ProgressArc([double]$ratio) {
     $r = [Math]::Max(0.0, [Math]::Min(0.999, $ratio))
     if ($r -le 0.005) { $ProgressArc.Data = $null; return }
-    $rad = 58.5
-    $cx = 68.0; $cy = 68.0
+    $rad = 60.0
+    $cx = 70.0; $cy = 70.0
     $sx = $cx; $sy = $cy - $rad
     $angleRad = ($r * 360.0 - 90.0) * [Math]::PI / 180.0
     $ex = $cx + $rad * [Math]::Cos($angleRad)
@@ -668,16 +716,23 @@ function Set-ProgressArc([double]$ratio) {
     $ProgressArc.Data = [System.Windows.Media.Geometry]::Parse($geomStr)
 }
 
+function Reset-WidgetTopRight {
+    $wa = [System.Windows.SystemParameters]::WorkArea
+    $win.Left = [Math]::Max($wa.Left + 8, $wa.Right - 274)
+    $win.Top  = [Math]::Max($wa.Top + 8,  $wa.Top + 14)
+    Save-WidgetPos
+}
+
 function Load-WidgetPos {
     $wa = [System.Windows.SystemParameters]::WorkArea
-    $defLeft = [Math]::Max($wa.Left + 8, $wa.Right - 224)
+    $defLeft = [Math]::Max($wa.Left + 8, $wa.Right - 274)
     $defTop  = [Math]::Max($wa.Top + 8,  $wa.Top + 14)
     if (Test-Path $posFile) {
         try {
             $p = Get-Content $posFile -Raw | ConvertFrom-Json
             if ($null -ne $p.left -and $null -ne $p.top) {
-                $l = [Math]::Min([Math]::Max($wa.Left - 18, [double]$p.left), $wa.Right - 180)
-                $t = [Math]::Min([Math]::Max($wa.Top - 4,  [double]$p.top),  $wa.Bottom - 165)
+                $l = [Math]::Min([Math]::Max($wa.Left - 10, [double]$p.left), $wa.Right - 210)
+                $t = [Math]::Min([Math]::Max($wa.Top + 4,   [double]$p.top),  $wa.Bottom - 180)
                 $win.Left = $l; $win.Top = $t; return
             }
         } catch {}
@@ -701,7 +756,7 @@ function Set-HoverState([bool]$on) {
     $HoverBridge.Visibility = if ($on) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed }
     $HoverControls.IsHitTestVisible = $on
     $dur = [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(160))
-    $animRoot = New-Object System.Windows.Media.Animation.DoubleAnimation($(if ($on) { 0.95 } else { 0.62 }), $dur)
+    $animRoot = New-Object System.Windows.Media.Animation.DoubleAnimation($(if ($on) { 0.96 } else { 0.60 }), $dur)
     $animCtrl = New-Object System.Windows.Media.Animation.DoubleAnimation($(if ($on) { 1.0 } else { 0.0 }), $dur)
     $WidgetRoot.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $animRoot)
     $HoverControls.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $animCtrl)
@@ -879,11 +934,12 @@ function Start-BackgroundHud {
     } catch {}
 }
 
-function Open-FullPanel([string]$blockDomain = '') {
+function Open-FullPanel([string]$blockDomain = '', [string]$openFeature = '', [string]$tabName = '') {
     $script:userHidWidget = $false
+    $hasDeepLink = [bool]($blockDomain -or $openFeature -or $tabName)
     $huds = [CompassoHudNative]::FindCompassoHudWindows()
     $panelHud = $huds | Where-Object { $_.Title -eq (U 'Compasso \u2022 Painel') -or $_.Title -eq (U 'Compasso \u2022 Login') } | Select-Object -First 1
-    if ($panelHud -and -not $blockDomain) {
+    if ($panelHud -and -not $hasDeepLink) {
         [CompassoHudNative]::RestoreForegroundHud($panelHud.Hwnd)
         return
     }
@@ -896,9 +952,13 @@ function Open-FullPanel([string]$blockDomain = '') {
         }
     }
     $edgeExe = Find-EdgeExe
-    $url = if ($blockDomain) { "$baseUrl/?panel=1&block=$blockDomain" } else { "$baseUrl/?panel=1" }
+    $qs = @('panel=1')
+    if ($blockDomain) { $qs += "block=$blockDomain" }
+    if ($openFeature) { $qs += "open=$openFeature" }
+    if ($tabName)     { $qs += "tab=$tabName" }
+    $url = "$baseUrl/?" + ($qs -join '&')
     if ($edgeExe) {
-        Start-Process -FilePath $edgeExe -ArgumentList @("--app=$url", "--window-size=1040,740", "--user-data-dir=$browserProfile") | Out-Null
+        Start-Process -FilePath $edgeExe -ArgumentList @("--app=$url", "--window-size=1080,820", "--disable-logging", "--log-level=3", "--user-data-dir=$browserProfile") | Out-Null
     } else {
         Start-Process $url | Out-Null
     }
@@ -922,6 +982,11 @@ function Shutdown-Compasso {
 
 $BtnHideWidget.Add_Click({ Hide-WidgetToTray $true })
 $BtnOpenPanel.Add_Click({ Open-FullPanel })
+$BtnOpenPanelDock.Add_Click({ Open-FullPanel })
+$BtnOpenMentor.Add_Click({ Open-FullPanel '' 'mentor' '' })
+$BtnOpenVoice.Add_Click({ Open-FullPanel '' 'voice' '' })
+$BtnOpenBreathe.Add_Click({ Open-FullPanel '' 'breathe' '' })
+$BtnOpenReport.Add_Click({ Open-FullPanel '' '' 'report' })
 $BtnToggleHands.Add_Click({ $script:handsSession = -not $script:handsSession; Update-ClockDisplay })
 $BtnTogglePause.Add_Click({
     $active = $null -ne $script:latestState -and $null -ne $script:latestState.active
@@ -944,13 +1009,22 @@ $BtnShutdown.Add_Click({ Shutdown-Compasso })
 
 $wpfMenu = New-Object System.Windows.Controls.ContextMenu
 $mOpen = New-Object System.Windows.Controls.MenuItem; $mOpen.Header = 'Abrir Painel Completo'; $mOpen.Add_Click({ Open-FullPanel })
+$mMentor = New-Object System.Windows.Controls.MenuItem; $mMentor.Header = (U '\u2726 Abrir Mentor Cient\u00EDfico'); $mMentor.Add_Click({ Open-FullPanel '' 'mentor' '' })
+$mVoice = New-Object System.Windows.Controls.MenuItem; $mVoice.Header = 'Comandos de Voz & Diálogo'; $mVoice.Add_Click({ Open-FullPanel '' 'voice' '' })
+$mRep = New-Object System.Windows.Controls.MenuItem; $mRep.Header = (U 'Relat\u00F3rio & Desempenho'); $mRep.Add_Click({ Open-FullPanel '' '' 'report' })
 $mMode = New-Object System.Windows.Controls.MenuItem; $mMode.Header = (U 'Alternar Hora Local / Sess\u00E3o'); $mMode.Add_Click({ $script:handsSession = -not $script:handsSession; Update-ClockDisplay })
+$mTopRight = New-Object System.Windows.Controls.MenuItem; $mTopRight.Header = 'Reposicionar no canto superior direito'; $mTopRight.Add_Click({ Reset-WidgetTopRight })
 $mDesk = New-Object System.Windows.Controls.MenuItem; $mDesk.Header = (U 'Fixar apenas na \u00C1rea de Trabalho'); $mDesk.IsCheckable = $true; $mDesk.IsChecked = $true; $mDesk.Add_Click({ Set-DesktopOnlyMode ([bool]$mDesk.IsChecked) })
 $mPause = New-Object System.Windows.Controls.MenuItem; $mPause.Header = 'Pausar / Retomar Monitoramento'; $mPause.Add_Click({ Invoke-CompassoPost 'pause' | Out-Null })
 $mHide = New-Object System.Windows.Controls.MenuItem; $mHide.Header = (U 'Tirar Rel\u00F3gio da Tela (Bandeja)'); $mHide.Add_Click({ Hide-WidgetToTray $true })
 $mExit = New-Object System.Windows.Controls.MenuItem; $mExit.Header = 'Encerrar Compasso'; $mExit.Add_Click({ Shutdown-Compasso })
 $wpfMenu.Items.Add($mOpen) | Out-Null
+$wpfMenu.Items.Add($mMentor) | Out-Null
+$wpfMenu.Items.Add($mVoice) | Out-Null
+$wpfMenu.Items.Add($mRep) | Out-Null
+$wpfMenu.Items.Add((New-Object System.Windows.Controls.Separator)) | Out-Null
 $wpfMenu.Items.Add($mMode) | Out-Null
+$wpfMenu.Items.Add($mTopRight) | Out-Null
 $wpfMenu.Items.Add($mDesk) | Out-Null
 $wpfMenu.Items.Add($mPause) | Out-Null
 $wpfMenu.Items.Add((New-Object System.Windows.Controls.Separator)) | Out-Null
@@ -1041,31 +1115,12 @@ $syncTimer.Add_Tick({
                 }
             }
         }
-        if ($hasPanelOrLogin) {
-            if ($win.IsVisible) {
-                $script:autoHidForPanel = $true
-                Set-HoverState $false
-                $win.Hide()
-                Sync-TrayLabel
-            }
-        } else {
+        if (-not $hasPanelOrLogin) {
             if ($script:autoHidForPanel -and -not $script:userHidWidget) {
                 $script:autoHidForPanel = $false
                 Show-FloatingWidget
             }
-            # Se o usuario fechou o Painel pelo [X] (ou se o motor em segundo plano caiu),
-            # reabre o HUD invisivel na bandeja para manter webcam + IA ativos sem icone na barra de tarefas.
-            if (-not $hasWidgetHud -and -not $script:isClosing) {
-                $activeRunning = ($null -ne $script:latestState) -and ($null -ne $script:latestState.active) -and (-not [bool]$script:latestState.paused)
-                $nowDt = Get-Date
-                $canRespawn = (($nowDt - $script:lastBgRespawnAt).TotalSeconds -ge 8)
-                $shouldRespawn = $script:sawPanelOrLogin -or ($activeRunning -and (($nowDt - $script:trayStartedAt).TotalSeconds -ge 6))
-                if ($canRespawn -and $shouldRespawn) {
-                    $script:sawPanelOrLogin = $false
-                    $script:lastBgRespawnAt = $nowDt
-                    Start-BackgroundHud
-                }
-            }
+            # Backend Python ja monitora janelas e dispara notificacoes cientificas sem precisar abrir janela fantasma do Edge.
         }
     }
 })
@@ -1085,7 +1140,7 @@ if ($CaptureDir) {
         $capTimer.Stop()
         Update-ClockDisplay
         $win.Dispatcher.Invoke([Action]{}, [System.Windows.Threading.DispatcherPriority]::Render)
-        $rtb1 = New-Object System.Windows.Media.Imaging.RenderTargetBitmap(218, 220, 96, 96, [System.Windows.Media.PixelFormats]::Pbgra32)
+        $rtb1 = New-Object System.Windows.Media.Imaging.RenderTargetBitmap(264, 272, 96, 96, [System.Windows.Media.PixelFormats]::Pbgra32)
         $rtb1.Render($win.Content)
         $e1 = New-Object System.Windows.Media.Imaging.PngBitmapEncoder
         $e1.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($rtb1))
@@ -1095,11 +1150,11 @@ if ($CaptureDir) {
         Set-HoverState $true
         $WidgetRoot.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $null)
         $HoverControls.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $null)
-        $WidgetRoot.Opacity = 0.95
+        $WidgetRoot.Opacity = 0.96
         $HoverControls.Opacity = 1.0
         $HoverControls.IsHitTestVisible = $true
         $win.Dispatcher.Invoke([Action]{}, [System.Windows.Threading.DispatcherPriority]::Render)
-        $rtb2 = New-Object System.Windows.Media.Imaging.RenderTargetBitmap(218, 220, 96, 96, [System.Windows.Media.PixelFormats]::Pbgra32)
+        $rtb2 = New-Object System.Windows.Media.Imaging.RenderTargetBitmap(264, 272, 96, 96, [System.Windows.Media.PixelFormats]::Pbgra32)
         $rtb2.Render($win.Content)
         $e2 = New-Object System.Windows.Media.Imaging.PngBitmapEncoder
         $e2.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($rtb2))

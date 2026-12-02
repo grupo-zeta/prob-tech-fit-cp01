@@ -17,7 +17,7 @@ If WScript.Arguments.Count > 0 Then
     argStr = argStr & """" & Replace(WScript.Arguments(i), """", """""") & """"
   Next
 Else
-  argStr = "--open"
+  argStr = "--startup"
 End If
 
 Function HasExecutable(exeName)

@@ -404,6 +404,18 @@ function enterCompassoApp(user, isNewProfile = false, interactiveLogin = false) 
  if (isNewProfile) {
   notify(`Perfil "${displayName}" criado e ativado. A partir de agora o Compasso inicia sozinho com o Windows.`);
  }
+ const deepTab = qParams.get('tab');
+ const deepOpen = qParams.get('open');
+ if (deepTab && ['focus', 'report', 'insights'].includes(deepTab)) {
+  setTimeout(() => setTab(deepTab), 140);
+ }
+ if (deepOpen) {
+  setTimeout(() => {
+   if (deepOpen === 'mentor') window.CompassoMentor?.open?.('fatigue') || $('mentorCoachBtn')?.click();
+   else if (deepOpen === 'voice') $('voiceCoachBtn')?.click();
+   else if (deepOpen === 'breathe') document.querySelector('[data-sessao="1"]')?.click();
+  }, 320);
+ }
  if (state) updateCognitiveTwinMentor();
 }
 try {
