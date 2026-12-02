@@ -132,9 +132,9 @@ export function mountCompasso3D({
     });
   }
 
-  // WebGLRenderer & Cena
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // WebGLRenderer & Cena (pixelRatio limitado a 1.5 para evitar estourar memória de tiles em telas Retina)
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'default' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setClearColor(0x000000, 0);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
@@ -356,7 +356,7 @@ export function mountCompasso3D({
 
   (function loop(ms) {
     requestAnimationFrame(loop);
-    if (document.hidden || !host.offsetParent || visibleWidth <= 0 || visibleHeight <= 0) {
+    if (document.hidden || document.body.classList.contains('widget-mode') || !host.offsetParent || visibleWidth <= 0 || visibleHeight <= 0) {
       ant = null;
       return;
     }

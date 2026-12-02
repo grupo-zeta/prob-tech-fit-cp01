@@ -583,21 +583,34 @@ def _chromium_candidates():
     return [Path(p) for p in (shutil.which('google-chrome'), shutil.which('chromium'), shutil.which('brave-browser')) if p]
 
 
+def _spawn_detached(cmd):
+    kwargs = {
+        'stdin': subprocess.DEVNULL,
+        'stdout': subprocess.DEVNULL,
+        'stderr': subprocess.DEVNULL,
+    }
+    if os.name != 'nt':
+        kwargs['start_new_session'] = True
+    return subprocess.Popen(cmd, **kwargs)
+
+
 def open_app_window(url, data_root):
     for browser in _chromium_candidates():
         if browser.is_file():
             try:
-                subprocess.Popen([
+                _spawn_detached([
                     str(browser),
                     f'--app={url}',
                     '--window-size=1080,820',
+                    '--disable-logging',
+                    '--log-level=3',
                     f'--user-data-dir={Path(data_root) / "browser"}',
                 ])
                 return str(browser.name)
             except OSError:
                 continue
     if sys.platform == 'darwin':
-        subprocess.Popen(['open', url])
+        _spawn_detached(['open', url])
         return 'default'
     webbrowser.open(url)
     return 'default'
@@ -606,14 +619,14 @@ def open_app_window(url, data_root):
 def open_folder(path):
     target = str(Path(path))
     if os.name == 'nt':
-        subprocess.Popen(['explorer.exe', target])
+        _spawn_detached(['explorer.exe', target])
         return True
     if sys.platform == 'darwin':
-        subprocess.Popen(['open', target])
+        _spawn_detached(['open', target])
         return True
     opener = shutil.which('xdg-open')
     if opener:
-        subprocess.Popen([opener, target])
+        _spawn_detached([opener, target])
         return True
     return False
 
@@ -622,9 +635,11 @@ def launch_protected_browser(extension_root, site_url):
     for browser in _chromium_candidates():
         if browser.is_file():
             try:
-                subprocess.Popen([
+                _spawn_detached([
                     str(browser),
                     f'--load-extension={extension_root}',
+                    '--disable-logging',
+                    '--log-level=3',
                     '--new-window',
                     site_url,
                 ])

@@ -540,7 +540,7 @@ $('projectDialog').addEventListener('close',()=>{if($('projectDialog').returnVal
 function getGoal(strict=false){const mode=$('goal').value;if(mode==='continuous')return 0;const value=Number(mode==='custom'?$('customGoal').value:mode);if(!Number.isInteger(value)||value<1||value>1440){if(strict)throw Error('Escolha de 1 a 1440 minutos, ou o modo contínuo.');return 0;}return value;}
 $('start').onclick=safe(async()=>{await api('start',{project:$('project').value,goal:getGoal(true),...(window.contextStartOptions?.()||{})});await refresh();if($('cameraAuto').checked)await startCamera();});
 $('pause').onclick=safe(async()=>{await api('pause');if(stream)stopCamera();await refresh();if(!state.paused&&$('cameraAuto').checked)await startCamera();});
-$('finish').onclick=safe(async()=>{await api('finish');stopCamera();await refresh();notify('Sessão concluída. O histórico foi salvo no PC.');});
+$('finish').onclick=safe(async()=>{await api('finish');stopCamera();await refresh();notify('Sessão concluída. O histórico foi salvo localmente.');});
 if($('gadgetToggleRun'))$('gadgetToggleRun').onclick=()=>{if(!state?.active)$('start').click();else $('pause').click();};
 if($('gadgetFinish'))$('gadgetFinish').onclick=()=>$('finish').click();
 if($('gadgetCancel'))$('gadgetCancel').onclick=()=>$('cancelSession').click();
@@ -1020,7 +1020,7 @@ applyMeshOnlyMode(saved('compasso.meshOnly',false),false);
 $('forgetCalibration').onclick=()=>{
  if(!CompassoCalibration.forget(calibrationStorage(),calibrationKey))return notify('Ative a câmera correspondente para esquecer a calibração.');
  cancelCalibration();calibrated=null;calibrationStored=false;calibrationPrompted=true;autoCalibrationSamples=[];showCalibrationSaved();
- notify('Calibração esquecida neste PC. Use Calibrar olhar e cabeça quando quiser salvar outra.');
+ notify('Calibração esquecida neste computador. Use Calibrar olhar e cabeça quando quiser salvar outra.');
 };
 const calibrationTargets=[['center','Centro',50,50],['left','Esquerda',8,50],['right','Direita',92,50],['up','Acima',50,18],['down','Abaixo',50,79]];
 function cancelCalibration(){if(calibrationRun?.timeout)clearTimeout(calibrationRun.timeout);if(calibrationRun?.advance)clearTimeout(calibrationRun.advance);const exit=calibrationRun?.ownsFullscreen;calibrationRun=null;if($('calibrationDialog').open)$('calibrationDialog').close();$('captureCalibration').disabled=false;if(exit&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});}
@@ -1041,7 +1041,7 @@ $('calibrate').onclick=()=>{
 $('cancelCalibration').onclick=cancelCalibration;
 $('calibrationDialog').addEventListener('cancel',cancelCalibration);
 if($('quickCalibration'))$('quickCalibration').onclick=()=>{
- applyCalibration(CompassoVision.defaultCalibration(lastRaw),'Olhar e cabeça centralizados rapidamente e salvos neste PC.');
+ applyCalibration(CompassoVision.defaultCalibration(lastRaw),'Olhar e cabeça centralizados rapidamente e salvos neste computador.');
 };
 $('captureCalibration').onclick=()=>{
  if(!calibrationRun)return;
@@ -1078,7 +1078,7 @@ function captureCalibrationSample(raw){
  while(run.index<calibrationTargets.length&&run.samples[calibrationTargets[run.index][0]])run.index++;
  if(run.index<calibrationTargets.length){displayCalibrationTarget();return;}
  const result=CompassoVision.calibrateAdaptive(run.samples,lastRaw);
- applyCalibration(result,calibrationStored?'Calibração salva neste PC. Não será preciso repetir ao iniciar outra sessão com a mesma câmera.':'Calibração concluída e salva neste PC.');
+ applyCalibration(result,calibrationStored?'Calibração salva neste computador. Não será preciso repetir ao iniciar outra sessão com a mesma câmera.':'Calibração concluída e salva neste computador.');
 }
 // =====================================================================
 // COPILOTO AUTÔNOMO (ZERO-CLIQUE)

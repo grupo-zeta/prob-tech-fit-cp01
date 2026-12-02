@@ -69,27 +69,22 @@ em { font-family: var(--serif); font-style: italic; font-weight: 400; }
 }
 .sky {
   position: absolute;
-  inset: -7%;
+  inset: -4%;
   background:
     url(./img/sky.jpg) 50% 60% / cover no-repeat,
     radial-gradient(ellipse at 72% 28%, #5e6d61, #273c3a 48%, #121f1e 100%);
-  transform: translate3d(var(--sky-x), var(--sky-y), 0) scale(1.04);
-  will-change: transform;
+  transform: translate3d(var(--sky-x), var(--sky-y), 0);
   filter: saturate(0.84) brightness(0.66);
   transition: filter 1.2s ease;
 }
 .sky-mist {
   position: absolute;
-  inset: -10%;
+  inset: -4%;
   background:
-    url(./img/sky.jpg) 80% 100% / cover no-repeat,
-    radial-gradient(circle at 60% 70%, #b8c9bd33, transparent 70%);
-  filter: blur(22px) saturate(0.24);
-  opacity: 0.16;
-  transform: translate3d(var(--mist-x), var(--mist-y), 0) scale(1.18);
-  will-change: transform;
-  -webkit-mask-image: linear-gradient(#0000 30%, #000 100%);
-  mask-image: linear-gradient(#0000 30%, #000 100%);
+    radial-gradient(ellipse 78% 58% at 62% 82%, rgba(184, 201, 189, 0.24), rgba(142, 168, 156, 0.08) 48%, transparent 74%),
+    radial-gradient(ellipse 64% 48% at 24% 88%, rgba(239, 217, 184, 0.12), transparent 68%);
+  opacity: 0.72;
+  transform: translate3d(var(--mist-x), var(--mist-y), 0);
 }
 .sky-shade {
   position: absolute;
@@ -108,8 +103,10 @@ em { font-family: var(--serif); font-style: italic; font-weight: 400; }
 .ambient-grain {
   position: absolute;
   inset: 0;
-  opacity: 0.12;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 150 150' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' opacity='.25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: 0.09;
+  background-size: 140px 140px;
+  background-repeat: repeat;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' opacity='.25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 [data-scene="1"] .sky { filter: saturate(0.75) hue-rotate(55deg) brightness(0.62); }
 [data-scene="1"] .sky-shade {
@@ -211,9 +208,9 @@ button:disabled, input:disabled, select:disabled, textarea:disabled {
   gap: 7px;
   border-radius: 99px;
   border: 1px solid var(--linha);
-  background: linear-gradient(120deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03));
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
+  background: linear-gradient(120deg, rgba(255, 255, 255, 0.1), rgba(24, 38, 36, 0.42));
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
   color: var(--txt);
   padding: 5px 13px;
   min-height: 32px;
@@ -485,9 +482,9 @@ html[data-mov="on"] .auth-orbit { animation: orb 55s linear infinite; }
 .auth-panel {
   width: 100%;
   border: 1px solid rgba(239, 217, 184, 0.24);
-  background: linear-gradient(135deg, rgba(192, 208, 198, 0.15), rgba(32, 52, 48, 0.52) 60%, rgba(16, 28, 27, 0.72));
-  -webkit-backdrop-filter: blur(30px);
-  backdrop-filter: blur(30px);
+  background: linear-gradient(135deg, rgba(192, 208, 198, 0.14), rgba(28, 46, 43, 0.66) 60%, rgba(16, 28, 27, 0.82));
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
   border-radius: 28px;
   padding: 26px 26px 24px;
   box-shadow: inset 0 1px rgba(255, 255, 255, 0.12), 0 24px 68px rgba(8, 18, 16, 0.46);
@@ -883,9 +880,9 @@ header {
 }
 .st-header-actions button {
   border-radius: 99px;
-  background: linear-gradient(120deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03));
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+  background: linear-gradient(120deg, rgba(255, 255, 255, 0.1), rgba(24, 38, 36, 0.4));
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
   color: var(--txt);
   border-color: var(--linha);
   padding: 5px 12px;
@@ -924,9 +921,9 @@ nav {
   padding: 5px;
   border: 1px solid var(--linha);
   border-radius: 99px;
-  background: linear-gradient(120deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.04));
-  -webkit-backdrop-filter: blur(22px);
-  backdrop-filter: blur(22px);
+  background: linear-gradient(120deg, rgba(255, 255, 255, 0.1), rgba(24, 38, 36, 0.45));
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }
 nav button {
   flex: 1;
@@ -957,9 +954,9 @@ nav button.selected {
   padding: 4px;
   border-radius: 99px;
   border: 1px solid var(--linha);
-  background: rgba(14, 24, 23, 0.48);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
+  background: rgba(14, 24, 23, 0.56);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
 }
 .layout-btn {
   border-radius: 99px;
@@ -986,9 +983,9 @@ nav button.selected {
 article,
 .st-card {
   border: 1px solid rgba(228, 218, 229, 0.18);
-  background: linear-gradient(125deg, rgba(192, 208, 198, 0.12), rgba(133, 151, 141, 0.07));
-  -webkit-backdrop-filter: blur(26px);
-  backdrop-filter: blur(26px);
+  background: linear-gradient(125deg, rgba(192, 208, 198, 0.11), rgba(24, 39, 37, 0.52));
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
   border-radius: 26px;
   padding: 20px 22px;
   margin-bottom: 16px;
@@ -2150,8 +2147,8 @@ ol li:before {
   border-radius: 16px;
   padding: 10px 16px;
   margin: 0 0 14px;
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
   font-size: 13px;
 }
 #notice {
@@ -2247,8 +2244,8 @@ footer button {
 /* ---------- Diálogos Nativos (Estética Alba Vidro Fosco) ---------- */
 dialog {
   background: linear-gradient(135deg, rgba(58, 84, 78, 0.96), rgba(28, 44, 41, 0.96));
-  -webkit-backdrop-filter: blur(36px);
-  backdrop-filter: blur(36px);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
   color: var(--txt);
   border: 1px solid rgba(255, 232, 208, 0.32);
   border-radius: 26px;
@@ -2372,8 +2369,8 @@ dialog input { width: 100%; margin-bottom: 10px; }
   border-radius: 30px;
   border: 1px solid rgba(255, 232, 208, 0.36);
   background: linear-gradient(130deg, rgba(76, 106, 98, 0.96), rgba(45, 68, 64, 0.94));
-  -webkit-backdrop-filter: blur(40px);
-  backdrop-filter: blur(40px);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
   box-shadow: 0 30px 150px rgba(10, 26, 24, 0.58);
   display: flex;
   flex-direction: column;
@@ -2435,6 +2432,21 @@ body.widget-mode {
   user-select: none;
 }
 body.widget-mode .atmosphere { opacity: 0.55; }
+body.widget-mode .sky {
+  inset: 0;
+  transform: none !important;
+  transition: none;
+}
+body.widget-mode .sky-mist,
+body.widget-mode .ambient-light,
+body.widget-mode .ambient-grain {
+  display: none;
+}
+body.widget-mode #notice,
+body.widget-mode .smartphone-alert {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 body.widget-mode main {
   max-width: 100% !important;
   min-height: 100vh;
@@ -3318,9 +3330,9 @@ body.widget-mode .win7-gadget {
   padding: 14px 20px;
   border-radius: 20px;
   border: 1px solid rgba(239, 217, 184, 0.36);
-  background: linear-gradient(120deg, rgba(239, 217, 184, 0.12), rgba(24, 38, 36, 0.72));
-  -webkit-backdrop-filter: blur(22px);
-  backdrop-filter: blur(22px);
+  background: linear-gradient(120deg, rgba(239, 217, 184, 0.12), rgba(24, 38, 36, 0.78));
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }
 .guard-banner__inner strong { color: var(--txt); font-weight: 500; }
 .guard-banner__inner p { margin: 2px 0 0; font-size: 12.5px; color: var(--mut); }

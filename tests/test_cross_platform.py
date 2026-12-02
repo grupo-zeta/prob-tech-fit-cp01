@@ -86,6 +86,22 @@ class CrossPlatformTests(unittest.TestCase):
             self.assertTrue(raw.startswith(b'#!/bin/bash\n'), f'{script_name} must start with LF bash shebang')
             self.assertNotIn(b'\r', raw, f'{script_name} must use LF line endings only for macOS compatibility')
 
+    def test_open_app_window_silences_chromium_stderr_and_logs(self):
+        fake_chrome = Path('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
+        with patch.object(pr, '_chromium_candidates', return_value=[fake_chrome]), \
+             patch.object(Path, 'is_file', return_value=True), \
+             patch.object(pr.subprocess, 'Popen') as mock_popen:
+            launched = pr.open_app_window('http://127.0.0.1:8765/', Path('/tmp/compasso-data'))
+            self.assertEqual(launched, 'Google Chrome')
+            mock_popen.assert_called_once()
+            cmd = mock_popen.call_args[0][0]
+            kwargs = mock_popen.call_args[1]
+            self.assertIn('--disable-logging', cmd)
+            self.assertIn('--log-level=3', cmd)
+            self.assertEqual(kwargs.get('stdin'), pr.subprocess.DEVNULL)
+            self.assertEqual(kwargs.get('stdout'), pr.subprocess.DEVNULL)
+            self.assertEqual(kwargs.get('stderr'), pr.subprocess.DEVNULL)
+
     def test_http_server_serves_alba_assets_and_platform_state(self):
         app._register_mime_types()
         with tempfile.TemporaryDirectory() as td:

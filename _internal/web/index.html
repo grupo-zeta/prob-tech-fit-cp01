@@ -794,12 +794,39 @@
 import { mountCompasso3D, renderFallbackLogo } from './compasso-3d.js';
 
 function bootBrand3D(opts) {
-  if (!opts.host) return;
-  try {
-    mountCompasso3D(opts);
-  } catch (err) {
-    console.warn('3D indisponível, exibindo logotipo vetorial original:', err);
-    renderFallbackLogo(opts.host);
+  const host = opts?.host;
+  if (!host) return;
+  let mounted = false;
+  let ro = null;
+  let mo = null;
+  const cleanup = () => {
+    if (ro) { ro.disconnect(); ro = null; }
+    if (mo) { mo.disconnect(); mo = null; }
+    window.removeEventListener('resize', tryMount);
+  };
+  const tryMount = () => {
+    if (mounted) return;
+    if (document.body.classList.contains('widget-mode') || !host.offsetParent || host.clientWidth <= 0 || host.clientHeight <= 0) return;
+    mounted = true;
+    cleanup();
+    try {
+      mountCompasso3D(opts);
+    } catch (err) {
+      console.warn('3D indisponível, exibindo logotipo vetorial original:', err);
+      renderFallbackLogo(host);
+    }
+  };
+  tryMount();
+  if (!mounted) {
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(tryMount);
+      ro.observe(host);
+    }
+    if (typeof MutationObserver !== 'undefined') {
+      mo = new MutationObserver(() => requestAnimationFrame(tryMount));
+      mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    }
+    window.addEventListener('resize', tryMount, { passive: true });
   }
 }
 

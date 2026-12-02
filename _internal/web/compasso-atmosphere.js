@@ -108,29 +108,50 @@
       rola();
 
       let ant = null;
+      let lastPaint = 0;
+      let settledOff = false;
       (function frame(t) {
         requestAnimationFrame(frame);
-        if (document.hidden) {
+        if (document.hidden || document.body.classList.contains('widget-mode')) {
           ant = null;
           return;
         }
-        const dt = ant === null ? 0 : Math.min((t - ant) / 1000, 0.05);
-        ant = t;
         const on = movimento;
-        if (on) s.t += dt;
+        if (!on) {
+          ant = null;
+          if (!settledOff) {
+            settledOff = true;
+            s.x = 0;
+            s.y = 0;
+            s.scroll = 0;
+            el.style.setProperty('--sky-x', '0px');
+            el.style.setProperty('--sky-y', '0px');
+            el.style.setProperty('--mist-x', '0px');
+            el.style.setProperty('--mist-y', '0px');
+            el.style.setProperty('--light-x', '56%');
+            el.style.setProperty('--light-y', '38%');
+          }
+          return;
+        }
+        settledOff = false;
+        if (lastPaint && t - lastPaint < 33) return;
+        lastPaint = t;
+        const dt = ant === null ? 0 : Math.min((t - ant) / 1000, 0.08);
+        ant = t;
+        s.t += dt;
         const k = -Math.expm1(-dt * 2.4);
-        s.x += ((on ? o.x : 0) - s.x) * k;
-        s.y += ((on ? o.y : 0) - s.y) * k;
-        s.scroll += ((on ? o.scroll : 0) - s.scroll) * k;
-        const u = on ? Math.sin(s.t * 0.09) * 12 : 0;
-        const d = on ? Math.cos(s.t * 0.07) * 7 : 0;
+        s.x += (o.x - s.x) * k;
+        s.y += (o.y - s.y) * k;
+        s.scroll += (o.scroll - s.scroll) * k;
+        const u = Math.sin(s.t * 0.09) * 8;
+        const d = Math.cos(s.t * 0.07) * 5;
 
-        el.style.setProperty('--sky-x', (s.x * -19 + u).toFixed(2) + 'px');
-        el.style.setProperty('--sky-y', (s.y * -13 + d - s.scroll * 32).toFixed(2) + 'px');
-        el.style.setProperty('--mist-x', (s.x * 28 - u * 1.7).toFixed(2) + 'px');
-        el.style.setProperty('--mist-y', (s.y * 18 - d + s.scroll * 24).toFixed(2) + 'px');
-        el.style.setProperty('--light-x', (56 + s.x * 14).toFixed(2) + '%');
-        el.style.setProperty('--light-y', (38 + s.y * 15).toFixed(2) + '%');
+        el.style.setProperty('--sky-x', (s.x * -13 + u).toFixed(1) + 'px');
+        el.style.setProperty('--sky-y', (s.y * -9 + d - s.scroll * 16).toFixed(1) + 'px');
+        el.style.setProperty('--mist-x', (s.x * 18 - u * 1.3).toFixed(1) + 'px');
+        el.style.setProperty('--mist-y', (s.y * 12 - d + s.scroll * 14).toFixed(1) + 'px');
+        el.style.setProperty('--light-x', (56 + s.x * 12).toFixed(1) + '%');
+        el.style.setProperty('--light-y', (38 + s.y * 13).toFixed(1) + '%');
       })(0);
     }
 
