@@ -523,7 +523,14 @@ const duration = value => {const s=Math.max(0,Math.floor(value||0));return s>=60
 const clock = value => {const s=Math.floor(value||0);return [Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(v=>String(v).padStart(2,'0')).join(':');};
 const pct = (a,b) => b?Math.round(100*a/b):0;
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function notify(text){$('notice').textContent=text;$('notice').hidden=false;}
+let notifyTimer = 0;
+function notify(text){
+ const box=$('notice');if(!box)return;
+ box.textContent=text;box.hidden=false;box.title='Clique para fechar';
+ box.onclick=()=>{clearTimeout(notifyTimer);box.hidden=true;};
+ clearTimeout(notifyTimer);
+ notifyTimer=setTimeout(()=>{if(box&&!box.hidden)box.hidden=true;},6500);
+}
 async function api(action,data={},keepalive=false){
  const r=await fetch('/api/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-Compasso-Token':token},body:JSON.stringify(data),keepalive});
  const result=await r.json();if(!r.ok)throw Error(result.error||'Falha no servidor');return result;
@@ -601,7 +608,7 @@ async function refresh(){
   if(state.paused||window.compassoSuppressAlerts)downwardGazeSince=0;
   if(window.compassoSuppressAlerts&&$('smartphoneAlertBanner')&&!$('smartphoneAlertBanner').hidden)$('smartphoneAlertBanner').hidden=true;
  }
- else if($('singleWindowEnabled')?.checked&&state.live?.app&&!/compasso/i.test(state.live.app)){
+ else if($('singleWindowEnabled')?.checked&&state.live?.app&&!/compasso/i.test(state.live.app)&&!/compasso/i.test(state.live.window_title||'')){
   if(!lockedTaskApp)lockedTaskApp=state.live.app;
   else if(state.live.app!==lockedTaskApp){
    showSmartphoneOrWindowAlert(`Modo Janela \u00DAnica: altern\u00E2ncia detectada de "${lockedTaskApp}" para "${state.live.app}".`);
@@ -767,21 +774,27 @@ $('csv').onclick=safe(async()=>{
  const rows=[columns,...samples.map(s=>columns.map(c=>s[c]))];download(`compasso-${report.day}.csv`,'\ufeff'+rows.map(row=>row.map(quote).join(';')).join('\r\n'),'text/csv;charset=utf-8');
 });
 function pdf(analysisOnly=false){
- if(!report)return;const r=report,a=insights(r),doc=new window.jspdf.jsPDF();let y=24;
+ if(!report)return;
+ if(window.CompassoPdf?.exportReport){
+  window.CompassoPdf.exportReport({
+   report,
+   analysisOnly,
+   insights: insights(report),
+   state,
+   autoProfile: typeof autoProfile!=='undefined'?autoProfile:null,
+   vision: window.compassoVision,
+   labels,
+   gazeLabels,
+   duration,
+   pct,
+   contextLines: window.contextPdfLines?.()||[],
+  });
+  return;
+ }
+ const r=report,a=insights(r),doc=new window.jspdf.jsPDF();let y=24;
  function text(value,size=11){doc.setFontSize(size);const lines=doc.splitTextToSize(String(value),172);for(const line of lines){if(y>278){doc.addPage();y=22;}doc.text(line,19,y);y+=6;}y+=3;}
  doc.setTextColor(35,25,60);text('compasso. | Relatorio de foco',22);text(`${r.day} | ${duration(r.total)} registrados`,11);
- if(!analysisOnly){text('Aplicativos e categorias',14);r.apps.forEach(app=>text(`${app.app} - ${labels[app.category]}: ${duration(app.seconds)} (${pct(app.seconds,r.total)}%)`));
-  text('Janelas em foco',14);(r.windows||[]).forEach(w=>text(`${w.title||'Sem titulo'} | ${w.app} | ${w.id}: ${duration(w.seconds)} - ${labels[w.category]}`));
-  text(`Trocas de janela/titulo: ${r.window_switches||0} | Aplicativo: ${r.switches}`);
-  text(`Teclas: ${r.keys} | Cliques: ${r.clicks} | Rolagens: ${r.scroll} | Movimentos: ${r.moves||0} | Deslocamento: ${Math.round(r.mouse_distance||0)} px`);
-  text(`Rosto: ${duration(r.face)} | Piscadas estimadas: ${r.blinks||0} | Cabeca ao centro: ${duration(r.centered)}`);
-  text(`Olhar pelas iris: ${duration(r.gaze_coverage||0)} de cobertura valida. Direcoes: ${Object.entries(r.gaze_directions||{}).map(([k,v])=>`${gazeLabels[k]} ${duration(v)}`).join(', ')}`);
-  text(`Postura com ombros/quadris visiveis: ${duration(r.pose_coverage||0)} | Alinhamento estimado: ${duration(r.posture)}`);
-  text('Sessoes',14);r.sessions.forEach(s=>text(`${s.project}: ${duration(s.seconds)} / meta ${s.goal} min - ${s.status}`));}
- text('Analise local explicavel',14);text(`Indice de foco: ${a.index??'dados insuficientes'}. Formula: foco + leitura / tempo registrado.`);a.reasons.forEach(t=>text(t));text('Proximo bloco',14);a.plan.forEach(t=>text(t));
- const pedLines=window.CompassoPedagogy?.pdfLines?.(r,state,typeof autoProfile!=='undefined'?autoProfile:null,window.compassoVision)||[];if(pedLines.length){text('Diagnostico pedagogico & gatilhos multimodais',14);pedLines.forEach(line=>text(line));}
- const contextual=window.contextPdfLines?.()||[];if(contextual.length){text('Revisao das capturas com IA',14);contextual.forEach(line=>text(line));}
- text('Estimativas de orientacao facial nao comprovam atencao ou fadiga. Sem gravacao de video.');doc.save(`compasso-${analysisOnly?'analise':'relatorio'}-${r.day}.pdf`);
+ text(`Indice de foco: ${a.index??'dados insuficientes'}.`);doc.save(`compasso-${analysisOnly?'analise':'relatorio'}-${r.day}.pdf`);
 }
 $('pdf').onclick=safe(()=>pdf(false));$('aiPdf').onclick=safe(()=>pdf(true));
 function stopCamera(){

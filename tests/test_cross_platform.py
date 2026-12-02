@@ -66,8 +66,15 @@ class CrossPlatformTests(unittest.TestCase):
                 self.assertGreaterEqual(mock_run.call_count, 0)
 
     def test_macos_app_roles_and_protected_apps(self):
-        for mac_app in ('Xcode', 'Terminal', 'iTerm2', 'Pages', 'Keynote', 'Preview', 'Visual Studio Code'):
+        for mac_app in ('Xcode', 'Terminal', 'iTerm2', 'Pages', 'Keynote', 'Preview', 'Visual Studio Code', 'Grok Build', 'Simulator'):
             self.assertEqual(app.infer_behavioral_role(mac_app, '', 'neutral'), 'work', f'Expected work for {mac_app}')
+        self.assertEqual(app.infer_behavioral_role('\u200eWhatsApp', '', 'neutral'), 'distraction')
+        self.assertEqual(app.infer_behavioral_role('Compasso', 'Compasso • Painel', 'neutral'), 'neutral')
+        norm_self = app.normalize_live_snapshot({'app': 'Google Chrome', 'window_title': 'Compasso • Widget: gravação da câmera'})
+        self.assertEqual(norm_self['app'], 'Compasso')
+        norm_wa = app.normalize_live_snapshot({'app': '\u200eWhatsApp', 'window_title': '\u200eWhatsApp'})
+        self.assertEqual(norm_wa['app'], 'WhatsApp')
+        self.assertEqual(norm_wa['window_title'], 'WhatsApp')
         for secret_app in ('keychain access', 'acesso às chaves', 'passwords', 'senhas', '1password', 'bitwarden'):
             self.assertIn(secret_app, context_tools.PROTECTED_APPS)
 
@@ -125,6 +132,7 @@ class CrossPlatformTests(unittest.TestCase):
                         ('/', 'text/html'),
                         ('/site.html', 'text/html'),
                         ('/compasso-3d.js', 'javascript'),
+                        ('/report-pdf.js', 'javascript'),
                         ('/fontes/geist-latin-wght-normal.woff2', 'font/woff2'),
                         ('/img/sky.jpg', 'image/jpeg'),
                     ):

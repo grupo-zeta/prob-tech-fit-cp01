@@ -12,6 +12,7 @@ import math
 import mimetypes
 import os
 from pathlib import Path
+import re
 import secrets
 import sqlite3
 import subprocess
@@ -67,6 +68,7 @@ WORK_APPS = {
     # Windows & cross-platform IDEs/editors/productivity
     'code', 'visual studio code', 'devenv', 'pycharm64', 'pycharm', 'idea64', 'intellij idea',
     'webstorm64', 'webstorm', 'studio64', 'android studio', 'cursor', 'windsurf', 'antigravity',
+    'grok build', 'simulator', 'qemu-system-aarch64', 'qemu-system-x86_64',
     'winword', 'microsoft word', 'excel', 'microsoft excel', 'powerpnt', 'microsoft powerpoint',
     'acad', 'blender', 'obsidian', 'notion', 'anki', 'acrobat', 'foxitreader', 'figma',
     # macOS native developer & academic apps
@@ -74,6 +76,29 @@ WORK_APPS = {
     'pages', 'numbers', 'keynote', 'preview', 'pré-visualização', 'notes', 'notas',
     'freeform', 'books', 'livros', 'goodnotes',
 }
+DIST_APPS = {
+    'spotify', 'discord', 'steam', 'tv', 'music', 'música',
+    'whatsapp', 'telegram', 'messages', 'mensagens',
+}
+_INVISIBLE_TEXT_RE = re.compile(r'[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]+')
+
+
+def clean_monitor_text(value):
+    return _INVISIBLE_TEXT_RE.sub('', str(value or '')).strip()
+
+
+def normalize_live_snapshot(snap):
+    out = dict(snap or {})
+    app_name = clean_monitor_text(out.get('app', ''))
+    title = clean_monitor_text(out.get('window_title', ''))
+    # Janela própria do Compasso rodando em Chrome/Edge --app nunca deve poluir o tempo do navegador
+    if title.lower().startswith('compasso') and app_name.lower() in (
+        'google chrome', 'chrome', 'msedge', 'microsoft edge', 'brave browser', 'brave', 'chromium', 'arc', 'safari',
+    ):
+        app_name = 'Compasso'
+    out['app'] = app_name or out.get('app', '')
+    out['window_title'] = title
+    return out
 
 
 def infer_behavioral_role(app, title, explicit):
@@ -81,9 +106,11 @@ def infer_behavioral_role(app, title, explicit):
         return 'work'
     if explicit == 'distraction':
         return 'distraction'
-    low_title = (title or '').lower()
-    low_app = (app or '').lower()
-    if any(k in low_title for k in DIST_TITLES) or low_app in ('spotify', 'discord', 'steam', 'tv', 'music', 'música'):
+    low_title = clean_monitor_text(title).lower()
+    low_app = clean_monitor_text(app).lower()
+    if low_app == 'compasso' or low_title.startswith('compasso'):
+        return 'neutral'
+    if any(k in low_title for k in DIST_TITLES) or low_app in DIST_APPS:
         return 'distraction'
     if low_app in WORK_APPS or any(k in low_title for k in (
         'visual studio', 'vscode', '.py', '.js', '.ts', '.html', '.css', '.swift',
@@ -157,7 +184,7 @@ class Store:
         self.camera = {}
         self.token = secrets.token_urlsafe(32)
         self.monitor = create_monitor()
-        self.live = self.monitor.snapshot()
+        self.live = normalize_live_snapshot(self.monitor.snapshot())
         self.previous = self.live.copy()
         self.last = time.monotonic()
         self.report_cache = None
@@ -176,7 +203,7 @@ class Store:
             now = time.monotonic()
             delta = now - self.last
             self.last = now
-            self.live = self.monitor.snapshot()
+            self.live = normalize_live_snapshot(self.monitor.snapshot())
             counts = {k: max(0, self.live.get(k, 0) - self.previous.get(k, 0)) for k in INPUT_COUNTERS}
             self.previous = self.live.copy()
             if not self.active or self.paused or delta > 3:

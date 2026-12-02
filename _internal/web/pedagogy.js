@@ -663,6 +663,7 @@
   window.CompassoPedagogy = {
     getScenarioId: () => selectedScenario,
     render: renderPedagogy,
+    snapshot: (report, state, autoProfile, vision) => buildDiagnostics(report, state, autoProfile, vision),
     refresh: () => {
       if (typeof window.__refreshCompassoPedagogy === 'function') {
         window.__refreshCompassoPedagogy();
