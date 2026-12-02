@@ -51,7 +51,7 @@ Por que o Compasso é diferente?
 📥 DOWNLOAD E INSTALAÇÃO (Windows 11 & macOS)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 🔗 Repositório & Instalador: https://github.com/grupo-zeta/prob-tech-fit-cp01
-🌐 Landing Page 3D Interativa: [COLAR LINK DO GITHUB PAGES / NETLIFY AQUI]
+🌐 Landing Page 3D Interativa: https://compasso-cognitivo.netlify.app
 
 Como instalar no Windows (1 clique):
 1. Baixe o pacote do Compasso Cognitivo no link acima (ou clone o repositório).
