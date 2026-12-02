@@ -393,6 +393,13 @@ class DesktopClockWidget:
             except Exception:
                 pass
             self._redraw_clock()
+        elif action == 'toggle_camera':
+            try:
+                cur_en = bool(self.store.vision_state.get('enabled', True))
+                self.store.vision_control({'enabled': not cur_en})
+            except Exception:
+                pass
+            self._redraw_clock()
         elif action == 'finish_session':
             try:
                 if self.store.active:
@@ -656,6 +663,7 @@ class DesktopClockWidget:
         self._ctx_menu.add_command(label='Desempenho & Relatório', command=lambda: self._handle_action('open_report'))
         self._ctx_menu.add_separator()
         self._ctx_menu.add_command(label='Alternar Hora Local / Sessão', command=lambda: self._handle_action('toggle_hands'))
+        self._ctx_menu.add_command(label='Ligar / Desligar Câmera Contínua', command=lambda: self._handle_action('toggle_camera'))
         self._ctx_menu.add_command(label='Reposicionar no canto superior direito', command=lambda: self._handle_action('reset_top_right'))
         self._ctx_menu.add_command(label='Pausar / Retomar', command=lambda: self._handle_action('toggle_pause'))
         self._ctx_menu.add_separator()
@@ -715,12 +723,13 @@ class DesktopClockWidget:
         self._add_pill_btn(142, 200, 206, 224, 'Respirar', 'open_breathe')
         self._add_pill_btn(210, 200, 280, 224, 'Relatório', 'open_report')
 
-        # Linha 2: Controle rapido
-        self._round_rect(22, 236, 274, 268, 13, fill=COL_PILL_BG, outline='#555D56', width=0.9, tags=('hover_ui',))
-        self._add_pill_btn(28, 241, 86, 263, 'Painel', 'open_panel', bg=COL_PILL_BG, outline='')
-        self._pause_btn_txt = self._add_pill_btn(90, 241, 152, 263, 'Pausar', 'toggle_pause', bg=COL_PILL_BG, outline='')
-        self._add_pill_btn(156, 241, 214, 263, 'Salvar', 'finish_session', bg=COL_PILL_BG, outline='')
-        self._add_pill_btn(218, 241, 268, 263, 'Sair', 'quit', bg=COL_PILL_BG, hover_bg='#EF4444', fg=COL_ROSE, hover_fg='#FFFFFF', outline='')
+        # Linha 2: Controle rapido (com 1-clique para Câmera contínua)
+        self._round_rect(10, 236, 286, 268, 13, fill=COL_PILL_BG, outline='#555D56', width=0.9, tags=('hover_ui',))
+        self._add_pill_btn(14, 241, 66, 263, 'Painel', 'open_panel', bg=COL_PILL_BG, outline='')
+        self._cam_btn_txt = self._add_pill_btn(68, 241, 126, 263, 'Câm ●', 'toggle_camera', bg=COL_PILL_BG, fg=COL_MINT, outline='')
+        self._pause_btn_txt = self._add_pill_btn(128, 241, 184, 263, 'Pausar', 'toggle_pause', bg=COL_PILL_BG, outline='')
+        self._add_pill_btn(186, 241, 236, 263, 'Salvar', 'finish_session', bg=COL_PILL_BG, outline='')
+        self._add_pill_btn(238, 241, 282, 263, 'Sair', 'quit', bg=COL_PILL_BG, hover_bg='#EF4444', fg=COL_ROSE, hover_fg='#FFFFFF', outline='')
 
     def _hit_button(self, x, y):
         if not self.hovered:
@@ -840,8 +849,20 @@ class DesktopClockWidget:
                     'SELECT goal FROM sessions WHERE id=?', (self.store.active,)
                 ).fetchone() if self.store.active else None
                 goal = float(goal_row[0]) if goal_row and goal_row[0] else 0.0
+                vd_st = self.store.vision_daemon_status() if hasattr(self.store, 'vision_daemon_status') else {}
         except Exception:
-            active, paused, live, elapsed, goal = False, False, {}, 0.0, 0.0
+            active, paused, live, elapsed, goal, vd_st = False, False, {}, 0.0, 0.0, {}
+
+        cam_en = bool(vd_st.get('enabled'))
+        cam_alive = bool(vd_st.get('worker_alive')) and vd_st.get('status') in ('tracking', 'searching')
+        cam_meeting = bool(vd_st.get('meeting_paused'))
+        if hasattr(self, '_cam_btn_txt'):
+            if cam_meeting and cam_en:
+                self.canvas.itemconfigure(self._cam_btn_txt, text='Câm ⏸', fill=COL_AMBER)
+            elif cam_en:
+                self.canvas.itemconfigure(self._cam_btn_txt, text='Câm ●', fill=COL_MINT if cam_alive else COL_GOLD)
+            else:
+                self.canvas.itemconfigure(self._cam_btn_txt, text='Câm ○', fill=COL_MUTED)
 
         if self.hands_session:
             sec = elapsed % 60.0
@@ -876,7 +897,12 @@ class DesktopClockWidget:
             self.canvas.itemconfigure(self._whisper_dot, fill=COL_AMBER)
             self.canvas.itemconfigure(self._txt_whisper, text='Monitoramento pausado')
         else:
-            self.canvas.itemconfigure(self._txt_status, text='IA ATIVA', fill=COL_MINT)
+            if cam_alive:
+                self.canvas.itemconfigure(self._txt_status, text='IA + CÂM', fill=COL_MINT)
+            elif cam_meeting and cam_en:
+                self.canvas.itemconfigure(self._txt_status, text='REUNIÃO', fill=COL_AMBER)
+            else:
+                self.canvas.itemconfigure(self._txt_status, text='IA ATIVA', fill=COL_MINT)
             self.canvas.itemconfigure(self._pause_btn_txt, text='Pausar')
             app_name = str(live.get('app') or '').strip()
             idle_s = float(live.get('idle') or 0)

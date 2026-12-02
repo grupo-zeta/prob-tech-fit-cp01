@@ -266,9 +266,189 @@ class Store:
         self.last_native_notify = 0.0
         self.bg_mentor = dict(
             last_eval=0.0, last_fired={}, switch_times=[], work_streak_sec=0.0,
-            away_sec=0.0, last_app='', pending=None, notify_os=False,
+            away_sec=0.0, last_app='', pending=None, notify_os=False, phone_down_sec=0.0,
         )
+        self.vision_daemon = None
+        self.vision_state = dict(
+            enabled=self._load_setting_json('vision_enabled', True),
+            mesh_only=self._load_setting_json('vision_mesh_only', False),
+            manual_smart_pause=False,
+            calibration=self._load_setting_json('vision_calibration', None),
+            calibration_version=1,
+            worker_heartbeat=0.0,
+            worker_status='off',
+            worker_error='',
+            eco_badge='2º plano contínuo',
+            points=0,
+            blinks_total=0,
+            calibrated=False,
+            mood={},
+            metrics={},
+            raw=None,
+            preview_wanted_until=0.0,
+            calibrating_until=0.0,
+            preview_jpeg=b'',
+            preview_seq=0,
+        )
+        self.vision_state['calibrated'] = bool(self.vision_state['calibration'])
         self.context = ContextManager(self, ROOT, Path(path).resolve().parent)
+
+    def _load_setting_json(self, key, default=None):
+        try:
+            row = self.db.execute('SELECT value FROM settings WHERE key=?', (key,)).fetchone()
+            if row and row[0] is not None:
+                return json.loads(row[0])
+        except Exception:
+            pass
+        return default
+
+    def _save_setting_json(self, key, value):
+        if value is None:
+            self.db.execute('DELETE FROM settings WHERE key=?', (key,))
+        else:
+            self.db.execute('INSERT OR REPLACE INTO settings(key, value) VALUES(?, ?)', (key, json.dumps(value)))
+        self.db.commit()
+
+    def _is_meeting_paused_for_camera(self):
+        vs = self.vision_state
+        if vs.get('manual_smart_pause'):
+            return True
+        sp = detect_smart_pause(self.live.get('app', ''), self.live.get('window_title', ''))
+        return bool(sp.get('active'))
+
+    def vision_worker_ping(self, data):
+        with self.lock:
+            now = time.monotonic()
+            vs = self.vision_state
+            vs['worker_heartbeat'] = now
+            if isinstance(data, dict):
+                if 'status' in data:
+                    vs['worker_status'] = str(data.get('status') or 'starting')[:32]
+                if 'error' in data:
+                    vs['worker_error'] = str(data.get('error') or '')[:200]
+                if 'eco_badge' in data:
+                    vs['eco_badge'] = str(data.get('eco_badge') or '')[:60]
+                if 'points' in data:
+                    try:
+                        vs['points'] = max(0, int(data.get('points') or 0))
+                    except (ValueError, TypeError):
+                        pass
+                if 'blinks_total' in data:
+                    try:
+                        vs['blinks_total'] = max(0, int(data.get('blinks_total') or 0))
+                    except (ValueError, TypeError):
+                        pass
+                if 'calibrated' in data:
+                    vs['calibrated'] = bool(data.get('calibrated'))
+                if isinstance(data.get('mood'), dict):
+                    vs['mood'] = data['mood']
+                if isinstance(data.get('metrics'), dict):
+                    vs['metrics'] = data['metrics']
+                if data.get('raw') is not None and isinstance(data.get('raw'), dict):
+                    vs['raw'] = data['raw']
+                elif now > vs['preview_wanted_until'] and now > vs['calibrating_until']:
+                    vs['raw'] = None
+            if now > vs['preview_wanted_until']:
+                vs['preview_jpeg'] = b''
+            return dict(
+                ok=True,
+                enabled=bool(vs['enabled']),
+                meeting_paused=self._is_meeting_paused_for_camera(),
+                preview_wanted=now <= vs['preview_wanted_until'],
+                mesh_only=bool(vs['mesh_only']),
+                calibrating=now <= vs['calibrating_until'],
+                calibration=vs['calibration'],
+                calibration_version=vs['calibration_version'],
+            )
+
+    def vision_store_frame(self, jpeg_bytes):
+        with self.lock:
+            now = time.monotonic()
+            vs = self.vision_state
+            if now <= vs['preview_wanted_until'] + 2.0 and jpeg_bytes:
+                vs['preview_jpeg'] = bytes(jpeg_bytes)
+                vs['preview_seq'] += 1
+            return dict(ok=True, seq=vs['preview_seq'])
+
+    def vision_get_frame(self):
+        with self.lock:
+            now = time.monotonic()
+            vs = self.vision_state
+            vs['preview_wanted_until'] = now + 4.5
+            return vs['preview_jpeg'], vs['preview_seq']
+
+    def vision_control(self, data):
+        with self.lock:
+            now = time.monotonic()
+            vs = self.vision_state
+            data = data or {}
+            if 'enabled' in data:
+                en = bool(data['enabled'])
+                vs['enabled'] = en
+                self._save_setting_json('vision_enabled', en)
+                if not en:
+                    vs['worker_status'] = 'off'
+                    vs['points'] = 0
+                    vs['preview_jpeg'] = b''
+                    self.camera = {}
+                else:
+                    vs['worker_status'] = 'starting'
+                if self.vision_daemon is not None:
+                    self.vision_daemon.set_enabled(en)
+            if 'mesh_only' in data:
+                mo = bool(data['mesh_only'])
+                vs['mesh_only'] = mo
+                self._save_setting_json('vision_mesh_only', mo)
+            if 'manual_smart_pause' in data:
+                vs['manual_smart_pause'] = bool(data['manual_smart_pause'])
+            if 'calibrating' in data:
+                vs['calibrating_until'] = (now + 45.0) if data['calibrating'] else 0.0
+            if data.get('preview_ping'):
+                vs['preview_wanted_until'] = now + 4.5
+            return dict(ok=True, vision_daemon=self.vision_daemon_status())
+
+    def vision_set_calibration(self, data):
+        with self.lock:
+            vs = self.vision_state
+            cal = (data or {}).get('calibration')
+            if cal is not None and not isinstance(cal, dict):
+                raise ValueError('Calibração inválida')
+            vs['calibration'] = cal
+            vs['calibrated'] = bool(cal)
+            vs['calibration_version'] += 1
+            self._save_setting_json('vision_calibration', cal)
+            return dict(ok=True, calibrated=vs['calibrated'], calibration_version=vs['calibration_version'])
+
+    def vision_daemon_status(self):
+        with self.lock:
+            now = time.monotonic()
+            vs = self.vision_state
+            daemon = self.vision_daemon
+            available = bool(daemon and daemon.available)
+            running = bool(daemon and daemon.is_running())
+            worker_alive = (now - vs['worker_heartbeat']) < 6.0
+            meeting_paused = self._is_meeting_paused_for_camera()
+            if now > vs['preview_wanted_until'] + 1.5 and vs['preview_jpeg']:
+                vs['preview_jpeg'] = b''
+            status = vs['worker_status'] if worker_alive else ('starting' if (running and vs['enabled']) else 'off')
+            return dict(
+                available=available,
+                running=running,
+                enabled=bool(vs['enabled']),
+                worker_alive=worker_alive,
+                status=status,
+                error=vs['worker_error'],
+                eco_badge=vs['eco_badge'],
+                points=vs['points'],
+                blinks_total=vs['blinks_total'],
+                calibrated=bool(vs['calibrated']),
+                mesh_only=bool(vs['mesh_only']),
+                meeting_paused=meeting_paused,
+                mood=vs['mood'],
+                metrics=vs['metrics'],
+                raw=vs['raw'] if (now <= vs['preview_wanted_until'] or now <= vs['calibrating_until']) else None,
+                preview_seq=vs['preview_seq'],
+            )
 
     def ensure_autonomous_session(self, register_startup=False, enable_os_notify=True):
         """Pré-configura o Compasso para rodar 100% no piloto automático desde a inicialização."""
@@ -440,7 +620,33 @@ class Store:
             bm['work_streak_sec'] = max(0.0, bm['work_streak_sec'] - delta)
 
         if is_smart_pause:
+            bm['phone_down_sec'] = 0.0
             return
+
+        # Detecção anti-celular contínua em 2º plano (mesmo com o Painel fechado)
+        cam_fresh = self.camera if (now - self.camera.get('received', 0.0)) < 6.0 else None
+        if cam_fresh and cam_fresh.get('face') and idle_s >= 7.0:
+            hp = cam_fresh.get('head_pitch')
+            gd = cam_fresh.get('gaze_direction')
+            gy = cam_fresh.get('gaze_y')
+            steep_down = (hp is not None and hp > 21.0)
+            gaze_down = (gd == 'down' and gy is not None and gy > 0.85 and (hp is None or hp > 14.0))
+            if steep_down or gaze_down:
+                bm['phone_down_sec'] = bm.get('phone_down_sec', 0.0) + delta
+                if bm['phone_down_sec'] >= 7.0 and (now - bm['last_fired'].get('phone', 0.0)) >= 45.0:
+                    bm['phone_down_sec'] = 0.0
+                    bm['last_fired']['phone'] = now
+                    self._fire_bg_intervention(
+                        now,
+                        protocol='stuck',
+                        title='Compasso · Alerta anti-celular',
+                        message='Olhar abaixo da tela (>7s sem digitar). Segundo Leroy (2009), checar o celular cria Resíduo de Atenção — retome o foco na tela.',
+                        cite='Leroy (2009) · Resíduo de Atenção',
+                    )
+            else:
+                bm['phone_down_sec'] = 0.0
+        else:
+            bm['phone_down_sec'] = 0.0
 
         if now - bm['last_eval'] < 20.0:
             return
@@ -971,6 +1177,7 @@ class Store:
                 token=self.token, active=active, paused=self.paused, elapsed=elapsed, live=self.live,
                 category=live_cat, context_hint=dict(role=ctx_role, label=ctx_label), smart_pause=smart_pause,
                 camera={k: v for k, v in self.camera.items() if k != 'received'},
+                vision_daemon=self.vision_daemon_status(),
                 coaching=self.coaching, mentor_stats={k: v for k, v in ms.items() if k != 'today_rows'},
                 pending_intervention=self.bg_mentor.get('pending'),
                 autonomy=self.report_cache[2].get('autonomy'),
@@ -1426,6 +1633,22 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if self.path == '/api/state':
             return self.respond(self.server.store.state())
+        if self.path.startswith('/api/vision_frame'):
+            jpeg, seq = self.server.store.vision_get_frame()
+            if not jpeg:
+                self.send_response(204)
+                self.send_header('Cache-Control', 'no-store')
+                self.send_header('X-Compasso-Frame-Seq', str(seq))
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header('Content-Type', 'image/jpeg')
+            self.send_header('Content-Length', str(len(jpeg)))
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('X-Compasso-Frame-Seq', str(seq))
+            self.end_headers()
+            self.wfile.write(jpeg)
+            return
         if self.path == '/api/widget_ping':
             w = getattr(self.server, 'desktop_widget', None)
             if w is not None:
@@ -1482,17 +1705,31 @@ class Handler(SimpleHTTPRequestHandler):
         if self.headers.get('X-Compasso-Token') != self.server.store.token:
             return self.respond({'error': 'Token inválido'}, 403)
         try:
+            action = self.path.removeprefix('/api/')
             size = int(self.headers.get('Content-Length', 0))
+            if action == 'vision_frame':
+                if not 0 < size <= 262144:
+                    raise ValueError('Quadro de prévia fora do limite')
+                raw_jpeg = self.rfile.read(size)
+                return self.respond(self.server.store.vision_store_frame(raw_jpeg))
             if not 0 <= size <= 32768:
                 raise ValueError('Pedido muito grande')
             data = json.loads(self.rfile.read(size) or b'{}')
-            action = self.path.removeprefix('/api/')
             if action in ('pin', 'unpin', 'minimize', 'restore', 'maximize', 'widget_on', 'widget_off', 'window_move'):
                 result = window_action(action, data) or {'ok': True}
+            elif action == 'vision_worker_ping':
+                result = self.server.store.vision_worker_ping(data)
+            elif action == 'vision_control':
+                result = self.server.store.vision_control(data)
+            elif action == 'vision_calibration':
+                result = self.server.store.vision_set_calibration(data)
             elif action == 'tray_ack':
                 _WINDOW_STATE['tray_notify'] = False
                 result = {'ok': True}
             elif action == 'shutdown':
+                vd = getattr(self.server, 'vision_daemon', None)
+                if vd is not None:
+                    vd.stop(permanent=True)
                 self.server.store.action('finish', {})
                 w = getattr(self.server, 'desktop_widget', None)
                 if w is not None:
@@ -1637,6 +1874,7 @@ def main():
     parser.add_argument('--startup', action='store_true', help='Modo inicialização automática com o sistema')
     parser.add_argument('--no-open', action='store_true', help='Iniciar apenas o servidor HTTP local')
     parser.add_argument('--no-autostart', action='store_true', help='Desativar início automático da sessão contínua ao subir o servidor')
+    parser.add_argument('--no-vision-daemon', action='store_true', help='Desativar daemon contínuo de visão local em segundo plano')
     args = parser.parse_args()
     DATA_ROOT.mkdir(parents=True, exist_ok=True)
     _register_mime_types()
@@ -1657,6 +1895,7 @@ def main():
         return
     server.store = Store(os.environ.get('COMPASSO_DB', str(DATA_ROOT / 'compasso.sqlite3')))
     server.desktop_widget = None
+    server.vision_daemon = None
     checkpoint = DATA_ROOT / 'maintenance-resume.json'
     if checkpoint.is_file():
         try:
@@ -1666,6 +1905,19 @@ def main():
         checkpoint.unlink(missing_ok=True)
     if not args.no_autostart:
         server.store.ensure_autonomous_session(register_startup=True, enable_os_notify=True)
+
+    # Daemon contínuo de visão local: mantém a webcam mapeando em 2º plano mesmo com o Painel fechado
+    if not args.no_vision_daemon and not os.environ.get('COMPASSO_NO_VISION_DAEMON'):
+        try:
+            from vision_daemon import VisionDaemon
+            vd = VisionDaemon(port=PORT, token=server.store.token, data_root=DATA_ROOT)
+            server.vision_daemon = vd
+            server.store.vision_daemon = vd
+            if vd.available and server.store.vision_state.get('enabled', True):
+                threading.Timer(0.9, vd.start).start()
+        except Exception:
+            server.vision_daemon = None
+            server.store.vision_daemon = None
 
     def collect():
         while True:
@@ -1715,6 +1967,11 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        if getattr(server, 'vision_daemon', None) is not None:
+            try:
+                server.vision_daemon.stop(permanent=True)
+            except Exception:
+                pass
         if server.desktop_widget is not None:
             server.desktop_widget.request_command('quit')
         try:

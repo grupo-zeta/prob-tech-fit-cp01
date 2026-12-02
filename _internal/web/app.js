@@ -563,9 +563,9 @@ $('dailyGoal').onchange=()=>{const v=Math.min(1440,Math.max(1,Number($('dailyGoa
 $('addProject').onclick=()=>{$('projectName').value='';$('projectDialog').showModal();};
 $('projectDialog').addEventListener('close',()=>{if($('projectDialog').returnValue!=='save')return;const name=$('projectName').value.trim();if(!name)return;const list=saved('compasso.projects',['Foco Geral']);if(!list.includes(name))list.push(name);localStorage.setItem('compasso.projects',JSON.stringify(list));projects();$('project').value=name;window.onCompassoProjectChanged?.();});
 function getGoal(strict=false){const mode=$('goal').value;if(mode==='continuous')return 0;const value=Number(mode==='custom'?$('customGoal').value:mode);if(!Number.isInteger(value)||value<1||value>1440){if(strict)throw Error('Escolha de 1 a 1440 minutos, ou o modo contínuo.');return 0;}return value;}
-$('start').onclick=safe(async()=>{await api('start',{project:$('project').value,goal:getGoal(true),...(window.contextStartOptions?.()||{})});await refresh();if($('cameraAuto').checked)await startCamera();});
-$('pause').onclick=safe(async()=>{await api('pause');if(stream)stopCamera();await refresh();if(!state.paused&&$('cameraAuto').checked)await startCamera();});
-$('finish').onclick=safe(async()=>{await api('finish');stopCamera();await refresh();notify('Sessão concluída. O histórico foi salvo localmente.');if($('postSessionReflectBar')){$('postSessionReflectBar').hidden=false;$('postReflectInput')?.focus();}});
+$('start').onclick=safe(async()=>{await api('start',{project:$('project').value,goal:getGoal(true),...(window.contextStartOptions?.()||{})});await refresh();if(!isDaemonVisionAvailable()&&$('cameraAuto').checked)await startCamera();});
+$('pause').onclick=safe(async()=>{await api('pause');if(!isDaemonVisionAvailable()&&stream)stopCamera();await refresh();if(!isDaemonVisionAvailable()&&!state.paused&&$('cameraAuto').checked)await startCamera();});
+$('finish').onclick=safe(async()=>{await api('finish');if(!isDaemonVisionAvailable())stopCamera();await refresh();notify('Sessão concluída. O histórico foi salvo localmente.');if($('postSessionReflectBar')){$('postSessionReflectBar').hidden=false;$('postReflectInput')?.focus();}});
 if($('closePostReflect'))$('closePostReflect').onclick=()=>{if($('postSessionReflectBar'))$('postSessionReflectBar').hidden=true;};
 let selectedReflectMood='flow';
 document.querySelectorAll('[data-reflect-mood]').forEach(btn=>{
@@ -619,9 +619,12 @@ function syncSmartPauseUi(){
 function toggleManualSmartPause(nextVal){
  manualSmartPause=typeof nextVal==='boolean'?nextVal:!manualSmartPause;
  try{localStorage.setItem('compasso.smartPauseManual',JSON.stringify(manualSmartPause));}catch(_){}
+ if(isDaemonVisionAvailable()&&token){
+  api('vision_control',{manual_smart_pause:manualSmartPause}).catch(()=>{});
+ }
  syncSmartPauseUi();
  updatePhoneGuardUi();
- notify(manualSmartPause?'Modo Aula / Reunião ativado: avisos silenciados e adiados até você desativar.':'Alertas inteligentes retomados.');
+ notify(manualSmartPause?'Modo Aula / Reunião ativado: avisos silenciados e câmera liberada para sua chamada.':'Alertas inteligentes e visão contínua retomados.');
 }
 if($('smartPauseChip'))$('smartPauseChip').onclick=()=>toggleManualSmartPause();
 if($('smartPauseManual'))$('smartPauseManual').onchange=()=>toggleManualSmartPause($('smartPauseManual').checked);
@@ -634,7 +637,7 @@ document.addEventListener('click',e=>{
 if($('gadgetToggleRun'))$('gadgetToggleRun').onclick=()=>{if(!state?.active)$('start').click();else $('pause').click();};
 if($('gadgetFinish'))$('gadgetFinish').onclick=()=>$('finish').click();
 if($('gadgetCancel'))$('gadgetCancel').onclick=()=>$('cancelSession').click();
-$('cancelSession').onclick=safe(async()=>{if(!confirm('Cancelar esta sessão? O tempo, as capturas e os registros desta sessão serão descartados.'))return;await api('cancel');if(!cameraManual)stopCamera();await refresh();notify('Sessão cancelada. Você pode começar outra quando quiser.');});
+$('cancelSession').onclick=safe(async()=>{if(!confirm('Cancelar esta sessão? O tempo, as capturas e os registros desta sessão serão descartados.'))return;await api('cancel');if(!isDaemonVisionAvailable()&&!cameraManual)stopCamera();await refresh();notify('Sessão cancelada. Você pode começar outra quando quiser.');});
 $('category').onpointerdown=()=>{liveClassificationTarget={...state.live};};
 $('category').onfocus=()=>{liveClassificationTarget={...state.live};};
 $('category').onchange=safe(async()=>{const target=liveClassificationTarget||state.live;await api('classify',{scope:'window',app:target.app,title:target.window_title,category:$('category').value});liveClassificationTarget=null;await refresh();});
@@ -652,10 +655,11 @@ function updatePhoneGuardUi(){
  if(!$('smartphoneAlertEnabled')?.checked){$('phoneGuardState').textContent='Desativado';return;}
  if(window.compassoSmartPause){$('phoneGuardState').textContent='Silencioso (aula/reunião)';return;}
  if(window.compassoSuppressAlerts){$('phoneGuardState').textContent='Silencioso (lazer)';return;}
+ const camActive=isAnyCameraActive();
  const nowMs=Date.now();
- if(cameraOn&&(nowMs-lastKeyboardAt)<6500){$('phoneGuardState').textContent='Digitando (teclado ignorado)';return;}
- if(cameraOn&&(nowMs-lastPointerAt)<4000){$('phoneGuardState').textContent='Usando mouse (pausado)';return;}
- $('phoneGuardState').textContent=cameraOn?'Monitorando (>7s sem digitar)':'Ativo · aguardando câmera';
+ if(camActive&&(nowMs-lastKeyboardAt)<6500){$('phoneGuardState').textContent='Digitando (teclado ignorado)';return;}
+ if(camActive&&(nowMs-lastPointerAt)<4000){$('phoneGuardState').textContent='Usando mouse (pausado)';return;}
+ $('phoneGuardState').textContent=camActive?'Monitorando (>7s sem digitar)':'Ativo · aguardando câmera';
 }
 function showSmartphoneOrWindowAlert(msg){
  if(!$('smartphoneAlertBanner'))return;
@@ -721,7 +725,7 @@ async function refresh(){
   $('autonomyChip').title=a.summary||'Autonomia Cognitiva (Scaffolding Fading)';
  }
  updatePhoneGuardUi();
- if(active && goal>0 && state.elapsed>=goal*60 && goalNotified!==state.active.id){goalNotified=state.active.id;await api('finish');if(!cameraManual)stopCamera();await refresh();notify(`Bloco de ${goal} min concluído! Sessão encerrada e salva automaticamente.`);return;}
+ if(active && goal>0 && state.elapsed>=goal*60 && goalNotified!==state.active.id){goalNotified=state.active.id;await api('finish');if(!isDaemonVisionAvailable()&&!cameraManual)stopCamera();await refresh();notify(`Bloco de ${goal} min concluído! Sessão encerrada e salva automaticamente.`);return;}
  $('window').textContent=state.live.window_title||state.live.app;$('window').title=`${state.live.app} · ${state.live.window_title||'Sem título'} · ID ${state.live.window_id||'indisponível'}`;
  if($('startupLabel')&&state.os_label)$('startupLabel').textContent=`Iniciar com o ${state.os_label}`;
  if(document.activeElement!==$('category'))$('category').value=state.category;$('startup').checked=state.startup;
@@ -729,7 +733,11 @@ async function refresh(){
  $('input').title=`${state.report.scroll} eventos de rolagem · ${Math.round(state.report.mouse_distance||0)} px de deslocamento (dia)`;
  $('mouseMetrics').textContent=`Mouse: x ${state.live.mouse_x??'—'}, y ${state.live.mouse_y??'—'} · ${state.report.moves||0} movimentos · ${Math.round(state.report.mouse_distance||0)} px · ${state.report.scroll} rolagens (dia).`;
  $('windowMetrics').textContent=$('window').title;
- if(cameraOn&&!cameraManual&&!cameraStarting&&(!active||state.paused))stopCamera();
+ if(isDaemonVisionAvailable()){
+  syncDaemonVisionUi();
+ }else if(cameraOn&&!cameraManual&&!cameraStarting&&(!active||state.paused)){
+  stopCamera();
+ }
  if(!$('reportDay').value)$('reportDay').value=state.report.day;
  if($('reportDay').value===state.report.day){report=state.report;if(tab!=='focus')renderReport();}
  window.renderCompassoContext?.();
@@ -976,7 +984,122 @@ function pdf(analysisOnly=false){
  text(`Indice de foco: ${a.index??'dados insuficientes'}.`);doc.save(`compasso-${analysisOnly?'analise':'relatorio'}-${r.day}.pdf`);
 }
 $('pdf').onclick=safe(()=>pdf(false));$('aiPdf').onclick=safe(()=>pdf(true));
-function stopCamera(){
+function isDaemonVisionAvailable(){
+ return Boolean(state?.vision_daemon?.available);
+}
+function isAnyCameraActive(){
+ if(isDaemonVisionAvailable()){
+  const vd=state.vision_daemon;
+  return Boolean(vd.enabled&&!vd.meeting_paused&&(vd.worker_alive||vd.running));
+ }
+ return cameraOn;
+}
+let daemonPreviewTimer=null, daemonPreviewBusy=false, daemonPreviewObjUrl=null, daemonPreviewLastSeq=-1;
+function stopDaemonPreviewLoop(hideImg=false){
+ if(daemonPreviewTimer){clearInterval(daemonPreviewTimer);daemonPreviewTimer=null;}
+ daemonPreviewBusy=false;
+ if(hideImg){
+  const img=$('daemonPreview');
+  if(img){img.hidden=true;img.removeAttribute('src');}
+  if(daemonPreviewObjUrl){try{URL.revokeObjectURL(daemonPreviewObjUrl);}catch(_){}daemonPreviewObjUrl=null;}
+  daemonPreviewLastSeq=-1;
+ }
+}
+async function fetchDaemonPreviewFrame(){
+ if(daemonPreviewBusy||document.hidden||tab!=='focus'||!isDaemonVisionAvailable())return;
+ const vd=state?.vision_daemon;
+ if(!vd?.enabled||vd.meeting_paused)return;
+ daemonPreviewBusy=true;
+ try{
+  const r=await fetch('/api/vision_frame?t='+Date.now(),{cache:'no-store'});
+  if(r.status===200){
+   const seq=Number(r.headers.get('X-Compasso-Frame-Seq')||0);
+   if(seq!==daemonPreviewLastSeq){
+    const blob=await r.blob();
+    if(blob&&blob.size>0){
+     const url=URL.createObjectURL(blob);
+     const img=$('daemonPreview');
+     if(img){
+      const old=daemonPreviewObjUrl;
+      daemonPreviewObjUrl=url;
+      daemonPreviewLastSeq=seq;
+      img.onload=()=>{if(old)try{URL.revokeObjectURL(old);}catch(_){}};
+      img.src=url;
+      img.hidden=false;
+      if($('video'))$('video').hidden=true;
+      if($('cameraPlaceholder'))$('cameraPlaceholder').hidden=true;
+     }else{URL.revokeObjectURL(url);}
+    }
+   }
+  }
+ }catch(_){}finally{daemonPreviewBusy=false;}
+}
+function syncDaemonVisionUi(){
+ const vd=state?.vision_daemon;
+ if(!vd?.available)return;
+ if(cameraOn&&stream){
+  // Libera stream do navegador silenciosamente; o daemon contínuo mantém a webcam ligada.
+  cameraGeneration++;cameraOn=false;cameraStarting=false;
+  try{stream.getTracks().forEach(t=>t.stop());}catch(_){}
+  stream=null;
+  if($('video')){$('video').srcObject=null;$('video').hidden=true;}
+ }
+ if($('cameraAuto')&&document.activeElement!==$('cameraAuto'))$('cameraAuto').checked=Boolean(vd.enabled);
+ if($('cameraToggle'))$('cameraToggle').textContent=vd.enabled?'Desligar câmera':'Ativar câmera';
+ const mo=Boolean(vd.mesh_only);
+ videoVisible=!mo;
+ if($('meshOnlyEnabled')&&document.activeElement!==$('meshOnlyEnabled'))$('meshOnlyEnabled').checked=mo;
+ document.querySelector('.camera')?.classList.toggle('mesh-only',mo&&!vd.enabled);
+ if($('privacyMeshBadge'))$('privacyMeshBadge').hidden=!(mo&&vd.enabled);
+ if($('videoMode'))$('videoMode').textContent=mo?'Mostrar vídeo':'Somente pontos';
+ updateCameraEcoBadge(vd.eco_badge||(vd.enabled?'2º plano contínuo':'Desligada'));
+ if($('points'))$('points').textContent=(vd.enabled&&vd.points)?`(${vd.points} pts)`:'';
+ const statusText=(vd.meeting_paused&&vd.enabled)?'Pausada (aula/reunião)'
+  :!vd.enabled?'Câmera desligada'
+  :vd.status==='tracking'?'2º plano contínuo · ativo'
+  :vd.status==='searching'?'2º plano · procurando rosto'
+  :vd.status==='error'?(vd.error?`Câmera: ${vd.error.slice(0,46)}`:'Câmera indisponível')
+  :'Iniciando câmera contínua…';
+ if($('cameraStatus'))$('cameraStatus').textContent=statusText;
+ calibrated=vd.calibrated?{daemon:true}:null;
+ calibrationStored=Boolean(vd.calibrated);
+ showCalibrationSaved();
+ if(vd.raw){
+  lastRaw=vd.raw;
+  if(calibrationRun?.capturing)captureCalibrationSample(vd.raw);
+ }
+ const data=vd.metrics||{};
+ const curMood=vd.mood&&vd.mood.label?vd.mood:moodState;
+ const hasData=vd.enabled&&!vd.meeting_paused&&vd.worker_alive&&Object.keys(data).length>0;
+ if(hasData){
+  $('gaze').textContent=!data.face?'Rosto não detectado':!vd.calibrated?'Calibrando automaticamente…':data.gaze_direction?`${gazeLabels[data.gaze_direction]}, pelas íris`:'Sem leitura ocular confiável';
+  $('head').textContent=data.head_yaw==null?'Cabeça sem leitura':`${data.centered?'Centralizada':'Desvio estimado'}, ${degrees(data.head_yaw)}`;
+  $('posture').textContent=data.trunk_lean==null?`${data.pose_points||0} pontos, quadris fora de quadro`:`Tronco ${degrees(data.trunk_lean)}, ${data.posture?'alinhado':'desvio estimado'}`;
+  $('face').textContent=data.face?`${vd.points||468} pontos, ${vd.blinks_total||0} piscadas`:'Rosto não detectado';
+  if($('emotion'))$('emotion').textContent=data.face&&curMood?.label?curMood.label:'Rosto não detectado';
+  $('signalMetrics').innerHTML=[['Modo','Contínuo em 2º plano (não desliga ao fechar o painel)'],['Olhar',data.gaze_direction?gazeLabels[data.gaze_direction]:'sem leitura calibrada'],['Cabeça H / V / inclinação',`${degrees(data.head_yaw)} / ${degrees(data.head_pitch)} / ${degrees(data.head_roll)}`],['Expressão (FACS local)',data.face&&curMood?.label?`${curMood.label} (${Math.round((curMood.confidence||0.7)*100)}%)`:'sem leitura'],['Ombros / tronco',`${degrees(data.shoulder_tilt)} / ${degrees(data.trunk_lean)}`],['Quadris / pontos visíveis',`${degrees(data.hip_tilt)} / ${data.pose_points??0}`]].map(([k,v])=>`<span data-reading><b>${k}</b><br>${esc(v)}</span>`).join('');
+  window.compassoVision={ts:performance.now(),gaze:data.gaze_direction,posture:data.posture,centered:data.centered,face:Boolean(data.face),mood:curMood,headPitch:data.head_pitch};
+ }else{
+  const offLabel=vd.meeting_paused&&vd.enabled?'Pausada (reunião)':vd.enabled?'Iniciando câmera contínua…':'Câmera desligada';
+  for(const id of ['gaze','head','posture','face']){if($(id))$(id).textContent=offLabel;}
+  if($('emotion'))$('emotion').textContent=offLabel;
+  if(!vd.enabled||vd.meeting_paused){
+   window.compassoVision=null;
+   $('signalMetrics').textContent=vd.meeting_paused?'Câmera liberada temporariamente durante aula/reunião.':'Ative a câmera para mapear olhar, cabeça e postura continuamente em 2º plano.';
+  }
+ }
+ if(vd.enabled&&!vd.meeting_paused&&tab==='focus'&&!document.hidden){
+  if(!daemonPreviewTimer){
+   fetchDaemonPreviewFrame();
+   daemonPreviewTimer=setInterval(fetchDaemonPreviewFrame,230);
+  }
+ }else{
+  stopDaemonPreviewLoop(!vd.enabled||vd.meeting_paused);
+  if((!vd.enabled||vd.meeting_paused)&&$('cameraPlaceholder'))$('cameraPlaceholder').hidden=false;
+ }
+ syncActiveFeaturePills();
+}
+function stopCamera(localOnly=false){
  const wasOn=cameraOn;cameraGeneration++;cameraOn=false;cameraManual=false;cameraStarting=false;cameraFrameErrors=0;
  if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
  $('video').srcObject=null;$('video').hidden=true;$('cameraPlaceholder').hidden=false;
@@ -985,7 +1108,7 @@ function stopCamera(){
  for(const id of ['gaze','head','posture','face']){$(id).textContent='Câmera desligada';$(id).title='';}
  $('signalMetrics').textContent='Ative a câmera para acompanhar olhar, cabeça e postura localmente.';
  cancelCalibration();calibrated=null;lastLandmarks=null;autoCalibrationSamples=[];lastRaw=null;window.compassoVision=null;
- if(wasOn&&token)api('camera_off',{},true).catch(()=>{});
+ if(wasOn&&token&&!localOnly&&!isDaemonVisionAvailable())api('camera_off',{},true).catch(()=>{});
 }
 function friendlyCameraError(e){
  const name=e?.name||'', msg=String(e?.message||e||'');
@@ -1093,7 +1216,12 @@ async function frame(generation){
 }
 function applyCalibration(result,message){
  calibrated=result;
- calibrationStored=CompassoCalibration.save(calibrationStorage(),calibrationKey,result);
+ if(isDaemonVisionAvailable()){
+  calibrationStored=true;
+  api('vision_calibration',{calibration:result}).catch(()=>{});
+ }else{
+  calibrationStored=CompassoCalibration.save(calibrationStorage(),calibrationKey,result);
+ }
  cancelCalibration();showCalibrationSaved();
  if(message)notify(message);
 }
@@ -1212,10 +1340,15 @@ function onResults(results){
 }
 function applyMeshOnlyMode(meshOnly,persist=true){
  videoVisible=!Boolean(meshOnly);
- if(persist){try{localStorage.setItem('compasso.meshOnly',JSON.stringify(!videoVisible));}catch(_){}}
+ if(persist){
+  try{localStorage.setItem('compasso.meshOnly',JSON.stringify(!videoVisible));}catch(_){}
+  if(isDaemonVisionAvailable()&&token){
+   api('vision_control',{mesh_only:!videoVisible}).catch(()=>{});
+  }
+ }
  if($('meshOnlyEnabled'))$('meshOnlyEnabled').checked=!videoVisible;
- if($('video'))$('video').hidden=!cameraOn;
- document.querySelector('.camera')?.classList.toggle('mesh-only',!videoVisible);
+ if($('video')&&!isDaemonVisionAvailable())$('video').hidden=!cameraOn;
+ document.querySelector('.camera')?.classList.toggle('mesh-only',!videoVisible&&!isDaemonVisionAvailable());
  if($('privacyMeshBadge'))$('privacyMeshBadge').hidden=videoVisible;
  if($('videoMode'))$('videoMode').textContent=videoVisible?'Somente pontos':'Mostrar vídeo';
  if(cameraOn&&$('hud')){
@@ -1225,17 +1358,52 @@ function applyMeshOnlyMode(meshOnly,persist=true){
  }
  syncActiveFeaturePills();
 }
-$('cameraToggle').onclick=()=>cameraOn?stopCamera():startCamera(true);
+$('cameraToggle').onclick=safe(async()=>{
+ if(isDaemonVisionAvailable()){
+  const nextEn=!Boolean(state?.vision_daemon?.enabled);
+  $('cameraToggle').disabled=true;
+  try{
+   await api('vision_control',{enabled:nextEn});
+   await refresh();
+   notify(nextEn?'Câmera contínua ligada em 2º plano (permanece ativa mesmo ao fechar o painel).':'Câmera desligada em 2º plano.');
+  }finally{$('cameraToggle').disabled=false;}
+  return;
+ }
+ cameraOn?stopCamera():startCamera(true);
+});
+if($('cameraAuto'))$('cameraAuto').addEventListener('change',safe(async()=>{
+ if(isDaemonVisionAvailable()){
+  await api('vision_control',{enabled:$('cameraAuto').checked});
+  await refresh();
+ }
+}));
 $('videoMode').onclick=()=>applyMeshOnlyMode(videoVisible,true);
 if($('meshOnlyEnabled'))$('meshOnlyEnabled').onchange=()=>applyMeshOnlyMode($('meshOnlyEnabled').checked,true);
 applyMeshOnlyMode(saved('compasso.meshOnly',false),false);
-$('forgetCalibration').onclick=()=>{
+$('forgetCalibration').onclick=safe(async()=>{
+ if(isDaemonVisionAvailable()){
+  await api('vision_calibration',{calibration:null});
+  cancelCalibration();calibrated=null;calibrationStored=false;showCalibrationSaved();
+  await refresh();
+  notify('Calibração reiniciada. A câmera contínua fará nova autocalibração ao detectar seu rosto.');
+  return;
+ }
  if(!CompassoCalibration.forget(calibrationStorage(),calibrationKey))return notify('Ative a câmera correspondente para esquecer a calibração.');
  cancelCalibration();calibrated=null;calibrationStored=false;calibrationPrompted=true;autoCalibrationSamples=[];showCalibrationSaved();
  notify('Calibração esquecida neste computador. Use Calibrar olhar e cabeça quando quiser salvar outra.');
-};
+});
 const calibrationTargets=[['center','Centro',50,50],['left','Esquerda',8,50],['right','Direita',92,50],['up','Acima',50,18],['down','Abaixo',50,79]];
-function cancelCalibration(){if(calibrationRun?.timeout)clearTimeout(calibrationRun.timeout);if(calibrationRun?.advance)clearTimeout(calibrationRun.advance);const exit=calibrationRun?.ownsFullscreen;calibrationRun=null;if($('calibrationDialog').open)$('calibrationDialog').close();$('captureCalibration').disabled=false;if(exit&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});}
+let daemonCalibPollTimer=null;
+function cancelCalibration(){
+ if(calibrationRun?.timeout)clearTimeout(calibrationRun.timeout);
+ if(calibrationRun?.advance)clearTimeout(calibrationRun.advance);
+ if(daemonCalibPollTimer){clearInterval(daemonCalibPollTimer);daemonCalibPollTimer=null;}
+ if(isDaemonVisionAvailable()&&token){api('vision_control',{calibrating:false}).catch(()=>{});}
+ const exit=calibrationRun?.ownsFullscreen;calibrationRun=null;
+ if($('calibrationDialog').open)$('calibrationDialog').close();
+ $('captureCalibration').disabled=false;
+ if(exit&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+}
 function displayCalibrationTarget(){
  const [name,label,x,y]=calibrationTargets[calibrationRun.index];
  $('calibrationTarget').style.left=x+'%';$('calibrationTarget').style.top=y+'%';
@@ -1246,9 +1414,26 @@ function displayCalibrationTarget(){
  if(calibrationRun.automatic){$('captureCalibration').disabled=true;calibrationRun.advance=setTimeout(beginCalibrationCapture,250);}
 }
 $('calibrate').onclick=()=>{
- if(!cameraOn)return notify('Ative a câmera para calibrar o olhar.');
+ if(!isAnyCameraActive())return notify('Ative a câmera para calibrar o olhar.');
  cancelCalibration();calibrationPrompted=true;
- calibrationRun={index:0,samples:{},capturing:false};displayCalibrationTarget();$('calibrationDialog').showModal();
+ calibrationRun={index:0,samples:{},capturing:false};
+ if(isDaemonVisionAvailable()&&token){
+  api('vision_control',{calibrating:true}).catch(()=>{});
+  daemonCalibPollTimer=setInterval(async()=>{
+   if(!calibrationRun)return;
+   try{
+    const r=await fetch('/api/state');
+    if(r.ok){
+     const st=await r.json();
+     if(st?.vision_daemon?.raw){
+      lastRaw=st.vision_daemon.raw;
+      if(calibrationRun?.capturing)captureCalibrationSample(lastRaw);
+     }
+    }
+   }catch(_){}
+  },160);
+ }
+ displayCalibrationTarget();$('calibrationDialog').showModal();
 };
 $('cancelCalibration').onclick=cancelCalibration;
 $('calibrationDialog').addEventListener('cancel',cancelCalibration);
@@ -2162,12 +2347,12 @@ async function tryJarvisAutonomousBoot() {
    }
    if (state?.active?.goal === 0 && $('goal')) { $('goal').value = 'continuous'; if ($('customGoalField')) $('customGoalField').hidden = true; }
   }
-  if (!cameraOn && !cameraStarting && $('cameraAuto')?.checked) {
+  if (!isDaemonVisionAvailable() && !cameraOn && !cameraStarting && $('cameraAuto')?.checked) {
    startCamera(false).then(() => {
-    if (!cameraOn && !cameraManual && bootCamRetries < 3) {
+    if (!isDaemonVisionAvailable() && !cameraOn && !cameraManual && bootCamRetries < 3) {
      bootCamRetries++;
      const retryDelay = bootCamRetries === 1 ? 1500 : bootCamRetries === 2 ? 4000 : 9000;
-     setTimeout(() => { if (!cameraOn && !cameraStarting && $('cameraAuto')?.checked) startCamera(false).catch(() => {}); }, retryDelay);
+     setTimeout(() => { if (!isDaemonVisionAvailable() && !cameraOn && !cameraStarting && $('cameraAuto')?.checked) startCamera(false).catch(() => {}); }, retryDelay);
     }
    }).catch(() => {});
   }
@@ -2180,7 +2365,10 @@ function updateCognitiveTwinMentor() {
  autopilotTick();
 }
 window.addEventListener('pagehide', saveAutoProfile);
-
-window.addEventListener('pagehide',stopCamera);
+window.addEventListener('pagehide', () => {
+ stopDaemonPreviewLoop(false);
+ // Só interrompe o stream local do navegador se o daemon contínuo NÃO estiver cuidando da webcam.
+ if (!isDaemonVisionAvailable() && cameraOn) stopCamera(true);
+});
 let refreshing=false;setInterval(async()=>{if(refreshing)return;refreshing=true;try{await refresh();}catch(e){notify('Conexão local interrompida. Reabra o Compasso para continuar.');}finally{refreshing=false;}},1000);
 refresh().catch(e=>notify(e.message));

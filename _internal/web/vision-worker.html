@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Compasso · Vision Worker (100% Local)</title>
+  <script src="/mediapipe/holistic.js"></script>
+  <script src="/vision.js"></script>
+  <script src="/calibration.js"></script>
+</head>
+<body style="margin:0;background:#0b0f16;color:#9fb3ac;font-family:sans-serif">
+  <video id="video" autoplay muted playsinline width="640" height="360"></video>
+  <canvas id="previewCanvas" width="480" height="270"></canvas>
+  <script>
+  'use strict';
+  (function () {
+    const params = new URLSearchParams(location.search);
+    let token = params.get('token') || '';
+    const video = document.getElementById('video');
+    const previewCanvas = document.getElementById('previewCanvas');
+    const previewCtx = previewCanvas.getContext('2d');
+
+    let stream = null;
+    let model = null;
+    let modelReady = false;
+    let cameraOn = false;
+    let cameraStarting = false;
+    let cameraBusy = false;
+    let cameraFrameErrors = 0;
+
+    let enabled = true;
+    let meetingPaused = false;
+    let previewWanted = false;
+    let meshOnly = false;
+    let calibrating = false;
+    let calibrationVersion = -1;
+    let calibrated = null;
+    let autoCalibSamples = [];
+    let autoCalibSaved = false;
+
+    let blinkCount = 0;
+    let totalBlinks = 0;
+    let blinkClosed = false;
+    let blinkStarted = 0;
+
+    let noFaceSince = 0;
+    let stableSince = 0;
+    let lastCameraSend = 0;
+    let lastPreviewSend = 0;
+    let lastPingAt = 0;
+    let lastEcoBadge = '2º plano · iniciando';
+    let lastStatus = 'starting';
+    let lastError = '';
+    let lastPoints = 0;
+    let lastMetrics = {};
+    let lastRaw = null;
+
+    const MOOD_LABELS = {
+      calm: 'Calmo / Focado',
+      happy: 'Feliz / Animado',
+      sad: 'Abatido / Triste',
+      tense: 'Tenso / Frustrado',
+      tired: 'Cansado / Sonolento',
+    };
+    let moodBaseline = null;
+    let moodBaselineSamples = [];
+    let moodEma = { calm: 1, happy: 0, sad: 0, tense: 0, tired: 0 };
+    let moodState = { state: 'calm', label: MOOD_LABELS.calm, confidence: 0.7 };
+
+    function medianValue(arr) {
+      const a = arr.filter(Number.isFinite).sort((x, y) => x - y);
+      return a.length ? a[Math.floor(a.length / 2)] : null;
+    }
+
+    function updateMoodTracker(expr) {
+      if (!expr || !expr.scores) return moodState;
+      const f = expr.features;
+      if (!moodBaseline && f && f.mouthOpen < 0.05 && Math.abs(f.smileLift) < 0.04) {
+        moodBaselineSamples.push(f);
+        if (moodBaselineSamples.length >= 16) {
+          moodBaseline = {
+            mouthWidth: medianValue(moodBaselineSamples.map(x => x.mouthWidth)),
+            smileLift: medianValue(moodBaselineSamples.map(x => x.smileLift)),
+            browDist: medianValue(moodBaselineSamples.map(x => x.browDist)),
+            browEyeGap: medianValue(moodBaselineSamples.map(x => x.browEyeGap)),
+            eyeOpen: medianValue(moodBaselineSamples.map(x => x.eyeOpen)),
+          };
+        }
+      }
+      const alpha = 0.16;
+      for (const k of ['calm', 'happy', 'sad', 'tense', 'tired']) {
+        moodEma[k] = moodEma[k] * (1 - alpha) + (expr.scores[k] || 0) * alpha;
+      }
+      let dom = 'calm';
+      let best = moodEma.calm;
+      for (const k of ['happy', 'sad', 'tense', 'tired']) {
+        if (moodEma[k] >= 0.38 && moodEma[k] > best) {
+          best = moodEma[k];
+          dom = k;
+        }
+      }
+      moodState = { state: dom, label: MOOD_LABELS[dom], confidence: best };
+      return moodState;
+    }
+
+    async function ensureToken() {
+      if (token) return token;
+      try {
+        const r = await fetch('/api/state');
+        if (r.ok) {
+          const st = await r.json();
+          if (st && st.token) token = st.token;
+        }
+      } catch (_) {}
+      return token;
+    }
+
+    async function postJson(endpoint, body) {
+      await ensureToken();
+      const r = await fetch('/api/' + endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Compasso-Token': token },
+        body: JSON.stringify(body || {}),
+      });
+      if (!r.ok) return null;
+      return r.json().catch(() => null);
+    }
+
+    function applyConfigFromServer(cfg) {
+      if (!cfg || typeof cfg !== 'object') return;
+      if (typeof cfg.enabled === 'boolean') enabled = cfg.enabled;
+      if (typeof cfg.meeting_paused === 'boolean') meetingPaused = cfg.meeting_paused;
+      if (typeof cfg.preview_wanted === 'boolean') previewWanted = cfg.preview_wanted;
+      if (typeof cfg.mesh_only === 'boolean') meshOnly = cfg.mesh_only;
+      if (typeof cfg.calibrating === 'boolean') calibrating = cfg.calibrating;
+      if (typeof cfg.calibration_version === 'number' && cfg.calibration_version !== calibrationVersion) {
+        calibrationVersion = cfg.calibration_version;
+        calibrated = cfg.calibration || null;
+        autoCalibSaved = !!calibrated;
+        if (!calibrated) autoCalibSamples = [];
+      }
+    }
+
+    function stopCameraStream(statusCode) {
+      cameraOn = false;
+      cameraStarting = false;
+      cameraBusy = false;
+      if (stream) {
+        try { stream.getTracks().forEach(t => t.stop()); } catch (_) {}
+      }
+      stream = null;
+      video.srcObject = null;
+      lastStatus = statusCode || 'off';
+      lastEcoBadge = statusCode === 'paused_meeting' ? 'Pausada (reunião)' : 'Câmera desligada';
+      lastPoints = 0;
+    }
+
+    async function waitForVideoReady() {
+      if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) return;
+      await new Promise((resolve, reject) => {
+        let done = false;
+        const finish = (err) => {
+          if (done) return;
+          done = true;
+          clearInterval(iv);
+          clearTimeout(to);
+          err ? reject(err) : resolve();
+        };
+        const iv = setInterval(() => {
+          if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) finish(null);
+        }, 60);
+        const to = setTimeout(() => {
+          if (video.videoWidth > 0) finish(null);
+          else finish(new Error('Webcam não enviou imagem a tempo.'));
+        }, 5000);
+      });
+    }
+
+    async function startCameraStream() {
+      if (cameraOn || cameraStarting || !enabled || meetingPaused) return;
+      cameraStarting = true;
+      lastStatus = 'starting';
+      lastError = '';
+      lastEcoBadge = '2º plano · iniciando';
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error('navigator.mediaDevices indisponível');
+        }
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 640 }, height: { ideal: 360 }, facingMode: 'user' },
+            audio: false,
+          });
+        } catch (e) {
+          if (e && (e.name === 'NotAllowedError' || e.name === 'NotReadableError')) throw e;
+          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        }
+        if (!enabled || meetingPaused) {
+          stopCameraStream(meetingPaused ? 'paused_meeting' : 'off');
+          return;
+        }
+        video.srcObject = stream;
+        await video.play();
+        await waitForVideoReady();
+        if (!model) {
+          if (typeof Holistic !== 'function') throw new Error('Holistic local indisponível');
+          model = new Holistic({ locateFile: file => '/mediapipe/' + file });
+          model.setOptions({
+            modelComplexity: 0,
+            smoothLandmarks: true,
+            refineFaceLandmarks: true,
+            minDetectionConfidence: 0.5,
+            minTrackingConfidence: 0.5,
+          });
+          model.onResults(onResults);
+          if (typeof model.initialize === 'function') await model.initialize();
+          modelReady = true;
+        }
+        const track = stream.getVideoTracks()[0];
+        if (track) {
+          track.addEventListener('ended', () => {
+            stopCameraStream('error');
+            lastError = 'Webcam desconectada';
+          });
+        }
+        cameraOn = true;
+        cameraFrameErrors = 0;
+        lastStatus = 'searching';
+        lastEcoBadge = '2º plano · ativo';
+        scheduleFrame(80);
+      } catch (e) {
+        stopCameraStream('error');
+        lastError = (e && (e.name || e.message)) ? `${e.name || 'Erro'}: ${e.message || e}` : 'Falha na webcam';
+      } finally {
+        cameraStarting = false;
+      }
+    }
+
+    function nextDelayMs() {
+      const nowP = performance.now();
+      if (calibrating) {
+        lastEcoBadge = 'Calibrando · ~9 FPS';
+        return 110;
+      }
+      if (previewWanted) {
+        if (noFaceSince && (nowP - noFaceSince) > 8000) {
+          lastEcoBadge = '2º plano · vigília 1 FPS';
+          return 900;
+        }
+        if (stableSince && (nowP - stableSince) > 12000) {
+          lastEcoBadge = '2º plano · eco ~3 FPS';
+          return 320;
+        }
+        lastEcoBadge = '2º plano · ativo ~6 FPS';
+        return 165;
+      }
+      if (noFaceSince && (nowP - noFaceSince) > 8000) {
+        lastEcoBadge = '2º plano · vigília 1 FPS';
+        return 950;
+      }
+      if (stableSince && (nowP - stableSince) > 10000) {
+        lastEcoBadge = '2º plano · eco ~2 FPS';
+        return 500;
+      }
+      lastEcoBadge = '2º plano · contínuo ~4 FPS';
+      return 240;
+    }
+
+    function drawPreviewAndUpload(results, data) {
+      const nowP = performance.now();
+      if (!previewWanted || (nowP - lastPreviewSend) < 190) return;
+      lastPreviewSend = nowP;
+      const w = previewCanvas.width;
+      const h = previewCanvas.height;
+      previewCtx.clearRect(0, 0, w, h);
+      if (meshOnly) {
+        previewCtx.fillStyle = '#0b0f16';
+        previewCtx.fillRect(0, 0, w, h);
+      } else {
+        // Espelha horizontalmente para combinar com o vídeo local do Painel
+        previewCtx.save();
+        previewCtx.translate(w, 0);
+        previewCtx.scale(-1, 1);
+        previewCtx.drawImage(video, 0, 0, w, h);
+        previewCtx.restore();
+      }
+      const mx = x => (1 - x) * w;
+      const my = y => y * h;
+      const segment = (a, b, color, width) => {
+        previewCtx.strokeStyle = color;
+        previewCtx.lineWidth = width;
+        previewCtx.beginPath();
+        previewCtx.moveTo(mx(a.x), my(a.y));
+        previewCtx.lineTo(mx(b.x), my(b.y));
+        previewCtx.stroke();
+      };
+      const point = (p, color, radius) => {
+        previewCtx.fillStyle = color;
+        previewCtx.beginPath();
+        previewCtx.arc(mx(p.x), my(p.y), radius, 0, Math.PI * 2);
+        previewCtx.fill();
+      };
+      if (results.faceLandmarks) {
+        previewCtx.globalAlpha = meshOnly ? 0.92 : 0.70;
+        const ptColor = meshOnly ? '#fb923c' : '#f09256';
+        const ptRad = meshOnly ? 1.0 : 0.75;
+        for (const p of results.faceLandmarks) point(p, ptColor, ptRad);
+        previewCtx.globalAlpha = 1.0;
+        for (const v of CompassoVision.hudVectors(results.faceLandmarks, data)) {
+          segment(v.start, v.end, v.color, 3.0);
+          point(v.start, v.color, 3.0);
+          const sx = mx(v.start.x), sy = my(v.start.y);
+          const ex = mx(v.end.x), ey = my(v.end.y);
+          const ang = Math.atan2(ey - sy, ex - sx);
+          previewCtx.fillStyle = v.color;
+          previewCtx.beginPath();
+          previewCtx.moveTo(ex, ey);
+          previewCtx.lineTo(ex - 10 * Math.cos(ang - 0.45), ey - 10 * Math.sin(ang - 0.45));
+          previewCtx.lineTo(ex - 10 * Math.cos(ang + 0.45), ey - 10 * Math.sin(ang + 0.45));
+          previewCtx.closePath();
+          previewCtx.fill();
+        }
+      }
+      const p = results.poseLandmarks;
+      if (p) {
+        for (const [a, b] of CompassoVision.POSE_CONNECTIONS) {
+          if (p[a] && p[b] && (p[a].visibility || 0) >= 0.55 && (p[b].visibility || 0) >= 0.55) {
+            segment(p[a], p[b], data.posture === false ? '#ffbd64' : '#2fb380', 2.0);
+          }
+        }
+        for (const joint of p) {
+          if (joint && (joint.visibility || 0) >= 0.55) point(joint, '#f09256', 2.2);
+        }
+      }
+      previewCanvas.toBlob((blob) => {
+        if (!blob || !token) return;
+        fetch('/api/vision_frame', {
+          method: 'POST',
+          headers: { 'Content-Type': 'image/jpeg', 'X-Compasso-Token': token },
+          body: blob,
+        }).catch(() => {});
+      }, 'image/jpeg', 0.72);
+    }
+
+    function onResults(results) {
+      if (!cameraOn) return;
+      const vw = video.videoWidth || 640;
+      const vh = video.videoHeight || 360;
+      let { metrics: data, raw } = CompassoVision.analyze(results, calibrating ? null : calibrated, vh / vw, moodBaseline);
+      if (raw.head && raw.iris) lastRaw = { head: raw.head, iris: raw.iris };
+      if (raw.head && raw.iris && raw.iris.open && !calibrating && !autoCalibSaved) {
+        autoCalibSamples.push(raw);
+        calibrated = CompassoVision.defaultCalibration({
+          iris: {
+            x: medianValue(autoCalibSamples.map(r => r.iris.x)),
+            y: medianValue(autoCalibSamples.map(r => r.iris.y)),
+          },
+          head: {
+            yaw: medianValue(autoCalibSamples.map(r => r.head.yaw)),
+            pitch: medianValue(autoCalibSamples.map(r => r.head.pitch)),
+            roll: medianValue(autoCalibSamples.map(r => r.head.roll)),
+          },
+        });
+        if (autoCalibSamples.length >= 5) {
+          autoCalibSaved = true;
+          postJson('vision_calibration', { calibration: calibrated }).catch(() => {});
+        }
+        ({ metrics: data, raw } = CompassoVision.analyze(results, calibrated, vh / vw, moodBaseline));
+      }
+
+      if (raw.iris) {
+        if (!raw.iris.open && !blinkClosed) {
+          blinkClosed = true;
+          blinkStarted = performance.now();
+        } else if (raw.iris.open && blinkClosed) {
+          const elapsed = performance.now() - blinkStarted;
+          if (elapsed >= 50 && elapsed <= 800) {
+            blinkCount++;
+            totalBlinks++;
+          }
+          blinkClosed = false;
+        }
+      } else {
+        blinkClosed = false;
+      }
+
+      const curMood = raw.expression ? updateMoodTracker(raw.expression) : moodState;
+      lastPoints = results.faceLandmarks ? results.faceLandmarks.length : 0;
+      lastStatus = data.face ? 'tracking' : 'searching';
+      lastMetrics = { ...data, blinks_total: totalBlinks };
+
+      const nowP = performance.now();
+      if (!data.face) {
+        noFaceSince = noFaceSince || nowP;
+        stableSince = 0;
+      } else if (data.centered && data.posture !== false && !calibrating) {
+        noFaceSince = 0;
+        stableSince = stableSince || nowP;
+      } else {
+        noFaceSince = 0;
+        stableSince = 0;
+      }
+
+      drawPreviewAndUpload(results, data);
+
+      const awayThrottle = noFaceSince && (nowP - noFaceSince) > 8000 ? 4000 : 1000;
+      if (nowP - lastCameraSend >= awayThrottle) {
+        lastCameraSend = nowP;
+        const sendBlinks = blinkCount;
+        blinkCount = 0;
+        postJson('camera', { ...data, blinks: sendBlinks }).catch(() => {});
+      }
+
+      const pingInterval = calibrating ? 120 : (previewWanted ? 380 : 1200);
+      if (nowP - lastPingAt >= pingInterval) {
+        lastPingAt = nowP;
+        sendWorkerPing(curMood);
+      }
+    }
+
+    async function sendWorkerPing(curMood) {
+      const payload = {
+        status: lastStatus,
+        error: lastError,
+        eco_badge: lastEcoBadge,
+        points: lastPoints,
+        blinks_total: totalBlinks,
+        calibrated: !!calibrated,
+        mood: curMood || moodState,
+        metrics: lastMetrics,
+        raw: (previewWanted || calibrating) ? lastRaw : null,
+      };
+      const cfg = await postJson('vision_worker_ping', payload);
+      applyConfigFromServer(cfg);
+    }
+
+    function scheduleFrame(delay) {
+      setTimeout(runFrame, delay);
+    }
+
+    async function runFrame() {
+      if (!cameraOn) return;
+      if (!enabled || meetingPaused) {
+        stopCameraStream(meetingPaused ? 'paused_meeting' : 'off');
+        return;
+      }
+      if (!cameraBusy && modelReady && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+        cameraBusy = true;
+        try {
+          await model.send({ image: video });
+          cameraFrameErrors = 0;
+        } catch (e) {
+          cameraFrameErrors++;
+          if (cameraFrameErrors >= 4) {
+            stopCameraStream('error');
+            lastError = 'Falha no MediaPipe local';
+            return;
+          }
+        } finally {
+          cameraBusy = false;
+        }
+      }
+      if (cameraOn) scheduleFrame(nextDelayMs());
+    }
+
+    // Loop de supervisão (1,2s): mantém conexão com app.py, respeita Smart Pause de reuniões e retoma câmera sem bloquear heartbeats
+    async function supervisorLoop() {
+      try {
+        await sendWorkerPing(moodState);
+        if (!enabled) {
+          if (cameraOn) stopCameraStream('off');
+        } else if (meetingPaused) {
+          if (cameraOn) stopCameraStream('paused_meeting');
+        } else if (!cameraOn && !cameraStarting) {
+          startCameraStream().catch(() => {});
+        }
+      } catch (_) {}
+      setTimeout(supervisorLoop, previewWanted || calibrating ? 700 : 1200);
+    }
+
+    ensureToken().then(() => supervisorLoop());
+  })();
+  </script>
+</body>
+</html>

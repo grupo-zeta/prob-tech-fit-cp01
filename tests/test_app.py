@@ -308,4 +308,84 @@ class ContextTests(unittest.TestCase):
         self.store.action('start',{'guard_enabled':True,'domains':['youtube.com']})
         self.store.action('finish',{})
 
+
+class ContinuousVisionDaemonTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.db_path=str(Path(self.tmp.name)/'vision_test.sqlite3')
+        self.store=app.Store(self.db_path)
+        self.store.monitor=FakeMonitor()
+        self.store.ensure_autonomous_session(register_startup=False,enable_os_notify=False)
+
+    def tearDown(self):
+        self.store.db.close()
+        self.tmp.cleanup()
+
+    def test_vision_daemon_command_uses_isolated_profile_and_real_camera(self):
+        import vision_daemon
+        cmd=vision_daemon.build_vision_worker_command(
+            Path('/opt/edge/msedge'),
+            'http://127.0.0.1:8765/vision-worker.html?token=abc',
+            Path('/tmp/compasso/vision_browser'),
+        )
+        self.assertIn('--headless=new',cmd)
+        self.assertIn('--use-fake-ui-for-media-stream',cmd)
+        self.assertNotIn('--use-fake-device-for-media-stream',cmd)
+        self.assertTrue(any('vision_browser' in a for a in cmd))
+
+    def test_vision_worker_ping_preview_and_meeting_smart_pause(self):
+        cfg=self.store.vision_worker_ping({
+            'status':'tracking','points':478,'blinks_total':12,'calibrated':True,
+            'eco_badge':'2º plano · eco ~2 FPS',
+            'mood':{'state':'calm','label':'Calmo / Focado','confidence':0.88},
+            'metrics':{'face':True,'centered':True,'gaze_direction':'center','head_yaw':1.2,'posture':True},
+        })
+        self.assertTrue(cfg['enabled'])
+        self.assertFalse(cfg['preview_wanted'])
+        self.assertFalse(cfg['meeting_paused'])
+
+        # Painel pede prévia -> preview_wanted liga e armazena JPEG em RAM
+        jpeg,seq=self.store.vision_get_frame()
+        self.assertEqual(jpeg,b'')
+        cfg2=self.store.vision_worker_ping({'status':'tracking','points':478})
+        self.assertTrue(cfg2['preview_wanted'])
+        res=self.store.vision_store_frame(b'\xff\xd8\xff\xe0FAKEJPEG')
+        self.assertEqual(res['seq'],1)
+        jpeg2,seq2=self.store.vision_get_frame()
+        self.assertEqual(jpeg2,b'\xff\xd8\xff\xe0FAKEJPEG')
+        self.assertEqual(seq2,1)
+
+        # Modo Aula/Reunião libera webcam automaticamente
+        self.store.vision_control({'manual_smart_pause':True})
+        cfg3=self.store.vision_worker_ping({'status':'paused_meeting'})
+        self.assertTrue(cfg3['meeting_paused'])
+        self.store.vision_control({'manual_smart_pause':False})
+
+        # Calibração compartilhada persiste em SQLite
+        cal={'center':{'x':0.5,'y':0.0},'head':{'yaw':0,'pitch':0,'roll':0}}
+        self.store.vision_set_calibration({'calibration':cal})
+        reloaded=app.Store(self.db_path)
+        try:
+            self.assertEqual(reloaded.vision_state['calibration'],cal)
+            self.assertTrue(reloaded.vision_state['calibrated'])
+        finally:
+            reloaded.db.close()
+
+    def test_background_anti_smartphone_triggers_without_panel_open(self):
+        self.store.action('camera',{
+            'face':True,'centered':False,'posture':True,
+            'head_yaw':2.0,'head_pitch':26.0,'head_roll':0.5,
+            'gaze_direction':'down','gaze_x':0.0,'gaze_y':1.2,
+            'blinks':0,
+        })
+        now=time.monotonic()
+        sample={'app':'Code','window_title':'app.py','idle':12.0}
+        self.store._evaluate_background_mentor(now,4.0,sample,'work')
+        self.assertIsNone(self.store.bg_mentor['pending'])
+        self.store._evaluate_background_mentor(now+4.0,4.0,sample,'work')
+        pend=self.store.bg_mentor['pending']
+        self.assertIsNotNone(pend)
+        self.assertIn('anti-celular',pend['title'].lower())
+
+
 if __name__=='__main__':unittest.main()
