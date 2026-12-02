@@ -65,6 +65,30 @@ DIST_TITLES = (
     'youtube', 'netflix', 'twitch', 'instagram', 'tiktok', 'whatsapp',
     'discord', 'twitter', 'x.com', 'facebook', 'reddit', 'shorts', 'reels',
 )
+STUDY_TITLE_HINTS = (
+    'visual studio', 'vscode', '.py', '.js', '.ts', '.html', '.css', '.swift',
+    'github', 'gitlab', 'stackoverflow', 'stack overflow', 'mdn', 'docs',
+    'documentação', 'documentacao', 'documentation', 'pdf', 'aula', 'curso',
+    'tutorial', 'lecture', 'estudo', 'projeto', 'relatorio', 'relatório',
+    'artigo', 'paper', 'scholar', 'livro', 'overleaf', 'jupyter', 'colab',
+    'moodle', 'sigaa', 'classroom', 'ufrpe', 'tcc', 'resumo', 'revisão',
+    'revisao', 'exercício', 'exercicio', 'algoritmo', 'estrutura de dados',
+    'python', 'javascript', 'typescript', 'sql', 'programming', 'learn', 'study',
+)
+ENTERTAINMENT_TITLE_HINTS = (
+    'shorts', 'reels', 'tiktok', 'instagram', 'facebook', 'netflix',
+    'prime video', 'disney+', 'crunchyroll', '9gag', 'kwai', 'vlog',
+    'gameplay', 'memes', 'fofoca', 'twitch',
+)
+SMART_PAUSE_APPS = {
+    'zoom', 'zoom.us', 'microsoft teams', 'teams', 'webex', 'facetime', 'obs', 'obs studio',
+}
+SMART_PAUSE_TITLE_HINTS = (
+    'google meet', 'meet.google.com', 'zoom meeting', 'zoom workplace',
+    'microsoft teams', 'teams.microsoft.com', 'webex', 'jitsi meet', 'whereby',
+    'aula ao vivo', 'apresentação de slides', 'apresentacao de slides',
+    'slide show', 'keynote — reprodução', 'transmissão ao vivo', 'transmissao ao vivo',
+)
 WORK_APPS = {
     # Windows & cross-platform IDEs/editors/productivity
     'code', 'visual studio code', 'devenv', 'pycharm64', 'pycharm', 'idea64', 'intellij idea',
@@ -102,24 +126,48 @@ def normalize_live_snapshot(snap):
     return out
 
 
-def infer_behavioral_role(app, title, explicit):
+def detect_smart_pause(app, title):
+    low_app = clean_monitor_text(app).lower()
+    low_title = clean_monitor_text(title).lower()
+    if low_app == 'compasso' or low_title.startswith('compasso'):
+        return dict(active=False, reason='', label='')
+    if low_app in SMART_PAUSE_APPS:
+        return dict(active=True, reason='meeting_app', label=f'Reunião / Aula ({clean_monitor_text(app)})')
+    if any(h in low_title for h in SMART_PAUSE_TITLE_HINTS):
+        return dict(active=True, reason='meeting_title', label='Aula ao vivo / Chamada detectada')
+    if 'discord' in low_app and any(k in low_title for k in ('chamada', 'call', 'voice', 'palco', 'stage', 'stream')):
+        return dict(active=True, reason='voice_call', label='Chamada de voz / estudo em grupo')
+    return dict(active=False, reason='', label='')
+
+
+def classify_window_context(app, title, explicit):
     if explicit in ('focus', 'study'):
-        return 'work'
+        return 'work', 'Foco confirmado'
     if explicit == 'distraction':
-        return 'distraction'
+        return 'distraction', 'Distração confirmada'
     low_title = clean_monitor_text(title).lower()
     low_app = clean_monitor_text(app).lower()
     if low_app == 'compasso' or low_title.startswith('compasso'):
-        return 'neutral'
+        return 'neutral', 'Painel do Compasso'
+    sp = detect_smart_pause(app, title)
+    if sp['active']:
+        return 'work', sp['label']
+    # Diferenciação contextual em plataformas híbridas (YouTube / Reddit)
+    if 'youtube' in low_title or 'reddit' in low_title:
+        if any(k in low_title for k in ENTERTAINMENT_TITLE_HINTS):
+            return 'distraction', 'Entretenimento / Shorts'
+        if any(k in low_title for k in STUDY_TITLE_HINTS):
+            return 'work', 'Estudo em mídia (conteúdo educativo)'
+        return 'distraction', 'Mídia / navegação aberta'
     if any(k in low_title for k in DIST_TITLES) or low_app in DIST_APPS:
-        return 'distraction'
-    if low_app in WORK_APPS or any(k in low_title for k in (
-        'visual studio', 'vscode', '.py', '.js', '.ts', '.html', '.css', '.swift',
-        'github', 'stackoverflow', 'docs', 'pdf', 'aula', 'estudo', 'projeto',
-        'relatorio', 'relatório', 'artigo', 'livro', 'overleaf', 'jupyter',
-    )):
-        return 'work'
-    return 'neutral'
+        return 'distraction', 'App ou aba distrativa'
+    if low_app in WORK_APPS or any(k in low_title for k in STUDY_TITLE_HINTS):
+        return 'work', 'Ambiente de estudo / código'
+    return 'neutral', 'Contexto neutro'
+
+
+def infer_behavioral_role(app, title, explicit):
+    return classify_window_context(app, title, explicit)[0]
 
 
 def window_key(app, title):
@@ -165,6 +213,10 @@ class Store:
             CREATE TABLE IF NOT EXISTS intervention_feedback(
               id INTEGER PRIMARY KEY, ts TEXT, protocol TEXT, trigger_key TEXT,
               rating TEXT, note TEXT, practice_completed INTEGER DEFAULT 0, persona TEXT DEFAULT ''
+            );
+            CREATE TABLE IF NOT EXISTS reflections(
+              id INTEGER PRIMARY KEY, ts TEXT, day TEXT, session_id INTEGER,
+              mood TEXT DEFAULT 'flow', text TEXT NOT NULL
             );
         ''')
         columns = {r[1] for r in self.db.execute('PRAGMA table_info(samples)')}
@@ -447,9 +499,25 @@ class Store:
             object_events=object_events,
             escape_count=len(escape_patterns),
         )
+        sorted_apps = sorted(apps.values(), key=lambda a: -a['seconds'])
+        mentor_st = self.mentor_stats()
+        day_reflections = self.reflections_for_day(day)
+        evolution = self.longitudinal_summary(days=14)
+        autonomy = self.autonomy_profile(evo=evolution, ms=mentor_st)
+        work_role_sec = sum(r['seconds'] for r in rows if r.get('role') == 'work')
+        daily_narrative = self.build_daily_narrative(
+            day=day,
+            total=total,
+            cats=cats,
+            work_role_sec=work_role_sec,
+            apps=sorted_apps,
+            switches=window_switches or switches,
+            practices_today=sum(1 for r_fb in mentor_st.get('today_rows', []) if r_fb.get('practice_completed')),
+            reflections=day_reflections,
+        )
         return dict(
             day=day, total=total, categories=cats,
-            apps=sorted(apps.values(), key=lambda a: -a['seconds']),
+            apps=sorted_apps,
             windows=sorted(windows.values(), key=lambda a: -a['seconds']),
             window_switches=window_switches, gaze_directions=gaze_directions,
             gaze_coverage=gaze_coverage, pose_coverage=pose_coverage, head_coverage=head_coverage,
@@ -459,10 +527,15 @@ class Store:
             moves=moves, mouse_distance=mouse_distance, blinks=blinks,
             face=face, centered=centered, posture=posture, switches=switches,
             keys=keys, clicks=clicks, scroll=scroll, idle=idle, timeline=timeline, sessions=sessions,
-            mentor_stats=self.mentor_stats(),
+            mentor_stats={k: v for k, v in mentor_st.items() if k != 'today_rows'},
+            reflections=day_reflections,
+            daily_narrative=daily_narrative,
+            autonomy=autonomy,
+            evolution=evolution,
         )
 
     def mentor_stats(self):
+        today = D.date.today().isoformat()
         with self.lock:
             rows = [dict(r) for r in self.db.execute(
                 'SELECT ts, protocol, trigger_key, rating, note, practice_completed, persona '
@@ -479,6 +552,7 @@ class Store:
             dict(ts=r['ts'], protocol=r['protocol'], note=r['note'], practice_completed=bool(r['practice_completed']))
             for r in rows if (r.get('note') or '').strip()
         ][:8]
+        today_rows = [r for r in rows if str(r.get('ts') or '').startswith(today)]
         return dict(
             total=len(rows),
             helpful=helpful,
@@ -487,7 +561,204 @@ class Store:
             accuracy_pct=accuracy_pct,
             sensitivity_offset=sensitivity_offset,
             recent_notes=recent_notes,
+            today_rows=today_rows,
         )
+
+    def reflections_for_day(self, day=None):
+        day = day or D.date.today().isoformat()
+        with self.lock:
+            return [
+                dict(r) for r in self.db.execute(
+                    'SELECT id, ts, day, session_id, mood, text FROM reflections WHERE day=? ORDER BY id DESC LIMIT 12',
+                    (day,),
+                )
+            ]
+
+    def record_reflection(self, data):
+        text = clean_monitor_text((data or {}).get('text', ''))[:400]
+        if not text:
+            raise ValueError('Escreva uma breve reflexão antes de salvar.')
+        mood = str((data or {}).get('mood', 'flow')).strip().lower()
+        if mood not in ('flow', 'stuck', 'tired', 'calm'):
+            mood = 'flow'
+        day = str((data or {}).get('day') or D.date.today().isoformat())[:10]
+        try:
+            D.date.fromisoformat(day)
+        except ValueError:
+            day = D.date.today().isoformat()
+        session_id = (data or {}).get('session_id', self.active)
+        with self.lock:
+            self.db.execute(
+                'INSERT INTO reflections(ts, day, session_id, mood, text) VALUES(?,?,?,?,?)',
+                (self.now(), day, session_id, mood, text),
+            )
+            self.db.commit()
+            self.report_cache = None
+            return dict(
+                ok=True,
+                reflections=self.reflections_for_day(day),
+                autonomy=self.autonomy_profile(),
+            )
+
+    def longitudinal_summary(self, days=14):
+        days = max(3, min(30, int(days or 14)))
+        cutoff = (D.date.today() - D.timedelta(days=days - 1)).isoformat()
+        with self.lock:
+            rows = [dict(r) for r in self.db.execute(
+                'SELECT substr(ts,1,10) AS day, session_id, ts, seconds, app, window_title, window_key '
+                'FROM samples WHERE substr(ts,1,10)>=? ORDER BY id',
+                (cutoff,),
+            )]
+            category_map = dict(self.db.execute('SELECT app,category FROM categories'))
+            window_category_map = dict(self.db.execute('SELECT window_key,category FROM window_categories'))
+            fb_counts = dict(self.db.execute(
+                'SELECT substr(ts,1,10) AS day, SUM(practice_completed) FROM intervention_feedback '
+                'WHERE substr(ts,1,10)>=? GROUP BY substr(ts,1,10)',
+                (cutoff,),
+            ))
+            ref_counts = dict(self.db.execute(
+                'SELECT day, COUNT(*) FROM reflections WHERE day>=? GROUP BY day',
+                (cutoff,),
+            ))
+        per_day = {}
+        prev_by_day = {}
+        for r in rows:
+            d = r['day']
+            entry = per_day.setdefault(d, dict(day=d, total_sec=0.0, work_sec=0.0, dist_sec=0.0, switches=0))
+            sec = float(r['seconds'] or 0.0)
+            entry['total_sec'] += sec
+            cat = window_category_map.get(r['window_key'], category_map.get(r['app'], 'neutral'))
+            role = infer_behavioral_role(r['app'], r.get('window_title', ''), cat)
+            if role == 'work' or cat in ('focus', 'study'):
+                entry['work_sec'] += sec
+            elif role == 'distraction' or cat == 'distraction':
+                entry['dist_sec'] += sec
+            prev = prev_by_day.get(d)
+            if prev and prev['session_id'] == r['session_id'] and prev['app'] != r['app']:
+                entry['switches'] += 1
+            prev_by_day[d] = r
+        series = []
+        for d in sorted(per_day.keys()):
+            e = per_day[d]
+            total_min = round(e['total_sec'] / 60.0, 1)
+            focus_pct = round(100.0 * e['work_sec'] / max(1e-6, e['total_sec'])) if e['total_sec'] > 0 else 0
+            sw_per_min = round(e['switches'] / max(1.0, e['total_sec'] / 60.0), 2)
+            series.append(dict(
+                day=d,
+                total_min=total_min,
+                focus_pct=focus_pct,
+                switches_per_min=sw_per_min,
+                practices=int(fb_counts.get(d) or 0),
+                reflections=int(ref_counts.get(d) or 0),
+            ))
+        total_practices = sum(int(v or 0) for v in fb_counts.values())
+        total_reflections = sum(int(v or 0) for v in ref_counts.values())
+        if len(series) >= 2:
+            mid = max(1, len(series) // 2)
+            early = series[:mid]
+            recent = series[mid:]
+            early_focus = sum(x['focus_pct'] for x in early) / len(early)
+            recent_focus = sum(x['focus_pct'] for x in recent) / len(recent)
+            early_sw = sum(x['switches_per_min'] for x in early) / len(early)
+            recent_sw = sum(x['switches_per_min'] for x in recent) / len(recent)
+            focus_delta = round(recent_focus - early_focus)
+            sw_delta = round(recent_sw - early_sw, 2)
+            trend = 'improving' if (focus_delta >= 4 or sw_delta <= -0.25) else ('attention' if focus_delta <= -6 else 'steady')
+            if focus_delta > 0:
+                headline = f'Foco subiu +{focus_delta}% nos dias recentes ({len(series)} dias acompanhados).'
+            elif sw_delta < 0:
+                headline = f'Trocas de janela caíram {abs(sw_delta):.1f}/min nos dias recentes ({len(series)} dias).'
+            else:
+                headline = f'Ritmo consistente ao longo de {len(series)} dias monitorados.'
+            comparison = dict(
+                days_tracked=len(series),
+                focus_delta_pct=focus_delta,
+                switches_delta=sw_delta,
+                recent_focus_pct=round(recent_focus),
+                total_practices=total_practices,
+                total_reflections=total_reflections,
+                trend=trend,
+                headline=headline,
+            )
+        else:
+            comparison = dict(
+                days_tracked=len(series),
+                focus_delta_pct=None,
+                switches_delta=None,
+                recent_focus_pct=series[0]['focus_pct'] if series else None,
+                total_practices=total_practices,
+                total_reflections=total_reflections,
+                trend='baseline',
+                headline='Dia 1 de linha de base — use em mais 1 dia para comparar sua evolução longitudinal.',
+            )
+        return dict(days=series, comparison=comparison)
+
+    def autonomy_profile(self, evo=None, ms=None):
+        evo = evo if evo is not None else self.longitudinal_summary(days=14)
+        ms = ms if ms is not None else self.mentor_stats()
+        comp = evo['comparison']
+        days_tracked = comp['days_tracked']
+        practices = ms['practices_done']
+        reflections = comp['total_reflections']
+        focus_pct = comp['recent_focus_pct'] or 0
+        avg_sw = (
+            sum(d['switches_per_min'] for d in evo['days'][-5:]) / len(evo['days'][-5:])
+            if evo['days'] else 0.0
+        )
+        if days_tracked == 0 and practices == 0 and reflections == 0:
+            score = 0
+        else:
+            focus_pts = min(40, round(focus_pct * 0.4))
+            switch_pts = 20 if avg_sw <= 1.2 else (12 if avg_sw <= 2.4 else 5) if days_tracked else 0
+            practice_pts = min(24, practices * 8)
+            reflect_pts = min(12, reflections * 4)
+            habit_pts = min(10, days_tracked * 2)
+            score = max(12, min(100, focus_pts + switch_pts + practice_pts + reflect_pts + habit_pts))
+        if score >= 70 and (practices >= 3 or days_tracked >= 3):
+            stage, level, bonus = 'autonomous', 'Autonomia Crescente (Fading)', 12
+            summary = 'Andaime reduzido automaticamente: o Compasso intervém menos porque seus hábitos estão consistentes.'
+        elif score >= 40 or practices >= 1 or reflections >= 1:
+            stage, level, bonus = 'calibrating', 'Em Calibração', 5
+            summary = 'Andaime moderado: micro-práticas sob medida enquanto o Compasso valida seu ritmo.'
+        else:
+            stage, level, bonus = 'guided', 'Guia Ativo', 0
+            summary = 'Acompanhamento próximo nos primeiros blocos para construir autonomia de estudo.'
+        return dict(
+            score=score,
+            stage=stage,
+            level=level,
+            fading_bonus_min=bonus,
+            days_tracked=days_tracked,
+            practices_done=practices,
+            reflections_count=reflections,
+            summary=summary,
+        )
+
+    @staticmethod
+    def build_daily_narrative(day, total, cats, work_role_sec, apps, switches, practices_today, reflections):
+        if not total or total < 30:
+            if reflections:
+                return f'Reflexão registrada hoje: "{reflections[0]["text"]}". Continue seu bloco para construir a narrativa do dia.'
+            return 'Ainda nos primeiros instantes do dia — use o computador normalmente para gerar sua narrativa automática de estudo.'
+        mins = max(1, round(total / 60))
+        explicit_focus = float((cats or {}).get('focus', 0)) + float((cats or {}).get('study', 0))
+        effective_focus = max(explicit_focus, float(work_role_sec or 0))
+        focus_pct = min(100, round(100 * effective_focus / max(1e-6, total)))
+        top_non_self = next((a['app'] for a in (apps or []) if a.get('app') and a['app'].lower() != 'compasso'), '')
+        parts = [f'Hoje você registrou {mins} min com ~{focus_pct}% de foco útil']
+        if top_non_self:
+            parts[0] += f', concentrado principalmente em {top_non_self}.'
+        else:
+            parts[0] += '.'
+        if practices_today > 0:
+            parts.append(f'Você concluiu {practices_today} micro-prática(s) científica(s) de reeducação.')
+        elif switches >= 20:
+            parts.append(f'Foram {switches} alternâncias de janela — um bloco de 15 min com Estacionamento de Pensamentos ajuda a recuperar fluidez.')
+        else:
+            parts.append('Seu ritmo de alternância entre janelas permaneceu controlado.')
+        if reflections:
+            parts.append(f'Sua última anotação: "{reflections[0]["text"]}".')
+        return ' '.join(parts)
 
     def record_mentor_feedback(self, data):
         protocol = str((data or {}).get('protocol', '')).strip()[:40]
@@ -508,7 +779,12 @@ class Store:
             )
             self.db.commit()
             self.report_cache = None
-            return dict(ok=True, mentor_stats=self.mentor_stats())
+            ms = self.mentor_stats()
+            return dict(
+                ok=True,
+                mentor_stats={k: v for k, v in ms.items() if k != 'today_rows'},
+                autonomy=self.autonomy_profile(),
+            )
 
     def state(self):
         with self.lock:
@@ -518,11 +794,17 @@ class Store:
             now = time.monotonic()
             if self.report_cache is None or self.report_cache[1] != today or now - self.report_cache[0] > 5:
                 self.report_cache = (now, today, self.report())
+            live_cat = self.live_category()
+            ctx_role, ctx_label = classify_window_context(self.live.get('app', ''), self.live.get('window_title', ''), live_cat)
+            smart_pause = detect_smart_pause(self.live.get('app', ''), self.live.get('window_title', ''))
+            ms = self.mentor_stats()
             return dict(
                 version='4.2.0', platform=get_platform_id(), os_label=get_os_label(),
                 token=self.token, active=active, paused=self.paused, elapsed=elapsed, live=self.live,
-                category=self.live_category(), camera={k: v for k, v in self.camera.items() if k != 'received'},
-                coaching=self.coaching, mentor_stats=self.mentor_stats(),
+                category=live_cat, context_hint=dict(role=ctx_role, label=ctx_label), smart_pause=smart_pause,
+                camera={k: v for k, v in self.camera.items() if k != 'received'},
+                coaching=self.coaching, mentor_stats={k: v for k, v in ms.items() if k != 'today_rows'},
+                autonomy=self.report_cache[2].get('autonomy'),
                 window_mode=_WINDOW_STATE['mode'], window_maximized=_WINDOW_STATE['maximized'], tray_notify=_WINDOW_STATE['tray_notify'],
                 startup=startup_enabled(), report=self.report_cache[2], context=self.context.status(),
             )
@@ -975,13 +1257,25 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if self.path == '/api/state':
             return self.respond(self.server.store.state())
+        if self.path.startswith('/api/evolution'):
+            from urllib.parse import urlparse, parse_qs
+            days_q = parse_qs(urlparse(self.path).query).get('days', ['14'])[0]
+            try:
+                days = int(days_q)
+            except ValueError:
+                days = 14
+            with self.server.store.lock:
+                return self.respond(dict(
+                    evolution=self.server.store.longitudinal_summary(days=days),
+                    autonomy=self.server.store.autonomy_profile(),
+                ))
         if self.path == '/api/backup':
             with self.server.store.lock:
                 return self.respond({
                     'format': 'compasso-backup-v1', 'exported': Store.now(),
                     **{
                         table: [dict(r) for r in self.server.store.db.execute('SELECT * FROM ' + table)]
-                        for table in ('sessions', 'samples', 'categories', 'window_categories', 'settings', 'captures', 'analyses')
+                        for table in ('sessions', 'samples', 'categories', 'window_categories', 'settings', 'captures', 'analyses', 'intervention_feedback', 'reflections')
                     },
                 })
         if self.path.startswith('/api/samples?'):
@@ -1045,10 +1339,18 @@ class Handler(SimpleHTTPRequestHandler):
                 result = {'ok': True, 'available': available, 'models': models, 'recommended': 'inkling-2-mini'}
             elif action == 'mentor_feedback':
                 result = self.server.store.record_mentor_feedback(data)
+            elif action == 'reflection':
+                result = self.server.store.record_reflection(data)
             elif action == 'mentor_notify':
                 now_m = time.monotonic()
                 force = bool(data.get('force'))
-                if force or (now_m - self.server.store.last_native_notify >= 180):
+                sp = detect_smart_pause(
+                    self.server.store.live.get('app', ''),
+                    self.server.store.live.get('window_title', ''),
+                )
+                if not force and sp['active']:
+                    result = {'ok': True, 'sent': False, 'deferred': True, 'reason': sp['label']}
+                elif force or (now_m - self.server.store.last_native_notify >= 180):
                     sent = send_native_notification(
                         title=data.get('title') or 'Compasso · Mentor Científico',
                         message=data.get('message') or '',

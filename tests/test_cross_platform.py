@@ -119,6 +119,64 @@ class CrossPlatformTests(unittest.TestCase):
             finally:
                 store.db.close()
 
+    def test_contextual_title_smart_pause_fading_and_evolution(self):
+        # 1. Classificação contextual por título (Cronus-inspired)
+        role_yt_study, _ = app.classify_window_context('Google Chrome', 'YouTube - Aula de Estruturas de Dados em Python', 'neutral')
+        role_yt_shorts, _ = app.classify_window_context('Google Chrome', 'YouTube Shorts - Melhores Memes', 'neutral')
+        role_reddit_dev, _ = app.classify_window_context('Google Chrome', 'r/programming - Python tips - Reddit', 'neutral')
+        self.assertEqual(role_yt_study, 'work')
+        self.assertEqual(role_yt_shorts, 'distraction')
+        self.assertEqual(role_reddit_dev, 'work')
+
+        # 2. Smart Pause para aulas ao vivo e reuniões (LookAway-inspired)
+        sp_meet = app.detect_smart_pause('Google Chrome', 'Meet - Aula de Tecnologias na Educação - Google Meet')
+        sp_zoom = app.detect_smart_pause('zoom.us', 'Zoom Meeting')
+        sp_code = app.detect_smart_pause('Visual Studio Code', 'app.py')
+        self.assertTrue(sp_meet['active'])
+        self.assertTrue(sp_zoom['active'])
+        self.assertFalse(sp_code['active'])
+
+        # 3. Evolução longitudinal + Scaffolding Fading + Narrativa & Reflexão (FLoRA/MetaTutor/Dayflow-inspired)
+        with tempfile.TemporaryDirectory() as td:
+            store = app.Store(Path(td) / 'evo.sqlite3')
+            try:
+                today = app.D.date.today()
+                # 4 dias com melhoria progressiva de foco (40% -> 50% -> 80% -> 90%)
+                day_plan = [
+                    (today - app.D.timedelta(days=3), 40, 60),
+                    (today - app.D.timedelta(days=2), 50, 50),
+                    (today - app.D.timedelta(days=1), 80, 20),
+                    (today, 90, 10),
+                ]
+                for idx, (day_d, work_s, dist_s) in enumerate(day_plan, start=1):
+                    ts_w = f'{day_d.isoformat()}T10:00:00-03:00'
+                    ts_d = f'{day_d.isoformat()}T10:10:00-03:00'
+                    store.db.execute(
+                        'INSERT INTO samples(session_id,ts,seconds,app,idle,keys,clicks,scroll,blinks,window_title,window_key) VALUES(?,?,?,?,0,10,2,0,0,?,?)',
+                        (idx, ts_w, work_s, 'Visual Studio Code', 'app.py', f'wk-w-{idx}'),
+                    )
+                    store.db.execute(
+                        'INSERT INTO samples(session_id,ts,seconds,app,idle,keys,clicks,scroll,blinks,window_title,window_key) VALUES(?,?,?,?,0,1,1,0,0,?,?)',
+                        (idx, ts_d, dist_s, 'Instagram', 'Reels', f'wk-d-{idx}'),
+                    )
+                store.db.commit()
+                for _ in range(3):
+                    store.record_mentor_feedback({'protocol': 'fatigue', 'rating': 'practice', 'note': 'Pausa feita', 'practice_completed': True})
+                ref_res = store.record_reflection({'mood': 'flow', 'text': 'Conclui a parte de SQLite sem distracoes'})
+                self.assertTrue(ref_res['ok'])
+                self.assertEqual(len(ref_res['reflections']), 1)
+
+                rep = store.report(today.isoformat())
+                evo = rep['evolution']
+                au = rep['autonomy']
+                self.assertEqual(evo['comparison']['days_tracked'], 4)
+                self.assertGreater(evo['comparison']['focus_delta_pct'], 0)
+                self.assertEqual(au['stage'], 'autonomous')
+                self.assertEqual(au['fading_bonus_min'], 12)
+                self.assertIn('Conclui a parte de SQLite', rep['daily_narrative'])
+            finally:
+                store.db.close()
+
     def test_coach_dialogue_local_fallback_and_ollama_inkling(self):
         ctx = {
             'total_seconds': 900,
@@ -235,6 +293,39 @@ class CrossPlatformTests(unittest.TestCase):
                     self.assertTrue(mdata['ok'])
                     self.assertEqual(mdata['mentor_stats']['practices_done'], 1)
                     self.assertEqual(len(mdata['mentor_stats']['recent_notes']), 1)
+
+                    conn.request('GET', '/api/evolution?days=7')
+                    eresp = conn.getresponse()
+                    edata = json.loads(eresp.read().decode('utf-8'))
+                    self.assertEqual(eresp.status, 200)
+                    self.assertIn('evolution', edata)
+                    self.assertIn('autonomy', edata)
+
+                    conn.request(
+                        'POST',
+                        '/api/reflection',
+                        json.dumps({'mood': 'flow', 'text': 'Fechei os testes do backend'}).encode('utf-8'),
+                        headers,
+                    )
+                    rresp = conn.getresponse()
+                    rdata = json.loads(rresp.read().decode('utf-8'))
+                    self.assertEqual(rresp.status, 200)
+                    self.assertTrue(rdata['ok'])
+                    self.assertEqual(rdata['reflections'][0]['text'], 'Fechei os testes do backend')
+
+                    # Smart Pause adia notificação nativa quando em Google Meet (sem force)
+                    server.store.live = {'app': 'Google Chrome', 'window_title': 'Google Meet - Aula UFRPE'}
+                    conn.request(
+                        'POST',
+                        '/api/mentor_notify',
+                        json.dumps({'title': 'Teste', 'message': 'Aviso'}).encode('utf-8'),
+                        headers,
+                    )
+                    nresp = conn.getresponse()
+                    ndata = json.loads(nresp.read().decode('utf-8'))
+                    self.assertEqual(nresp.status, 200)
+                    self.assertFalse(ndata['sent'])
+                    self.assertTrue(ndata.get('deferred'))
                     conn.close()
             finally:
                 server.shutdown()

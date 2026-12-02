@@ -159,6 +159,13 @@
       $('pdf')?.click();
       return 'Exportando o relatório em PDF.';
     }
+    if (/\b(modo|ativar|desativar|silenciar)\b/.test(q) && /\b(aula|reuniao|smart pause|silencioso)\b/.test(q)) {
+      $('smartPauseChip')?.click();
+      const on = Boolean(window.compassoSmartPause);
+      return on
+        ? 'Modo Aula e Reunião ativado. Os avisos do Mentor foram silenciados até você encerrar.'
+        : 'Modo Aula e Reunião desativado. Os alertas inteligentes voltaram ao normal.';
+    }
     if (/\b(modo|cenario)\b/.test(q) && /\bprogramacao|codigo|ide\b/.test(q)) {
       return selectScenarioByKey('programming', 'Programação');
     }

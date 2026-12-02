@@ -150,16 +150,28 @@
     return `${m}:${String(r).padStart(2, '0')}`;
   }
 
-  function renderStatsBar(stats) {
+  function renderStatsBar(stats, autonomy) {
     latestStats = stats || latestStats;
     const s = latestStats || { practices_done: 0, helpful: 0, dismissed: 0, accuracy_pct: null, sensitivity_offset: 0, recent_notes: [] };
+    const au = autonomy || window.__compassoBridge?.getState?.()?.autonomy || null;
     if ($('mentorStatPractices')) $('mentorStatPractices').textContent = String(s.practices_done || 0);
     if ($('mentorStatAccuracy')) {
       $('mentorStatAccuracy').textContent = s.accuracy_pct == null ? 'Em calibração' : `${s.accuracy_pct}% útil`;
     }
     if ($('mentorStatSensitivity')) {
       const off = Number(s.sensitivity_offset || 0);
-      $('mentorStatSensitivity').textContent = off === 0 ? 'Padrão' : off > 0 ? `+${off} min (suave)` : `${off} min (ativo)`;
+      const fadeBonus = Number(au?.fading_bonus_min || 0);
+      if (au?.stage === 'autonomous') {
+        $('mentorStatSensitivity').textContent = `Autonomia (+${fadeBonus}m)`;
+      } else if (au?.stage === 'calibrating') {
+        $('mentorStatSensitivity').textContent = `Calibrando (+${fadeBonus + Math.max(0, off)}m)`;
+      } else {
+        $('mentorStatSensitivity').textContent = off === 0 ? 'Guia Ativo' : off > 0 ? `+${off} min (suave)` : `${off} min (ativo)`;
+      }
+    }
+    if ($('autonomyChip') && au) {
+      $('autonomyChip').textContent = `Autonomia ${au.score || 0}% · ${String(au.level || 'Guia Ativo').replace(' (Fading)', '')}`;
+      $('autonomyChip').title = au.summary || 'Autonomia Cognitiva (Scaffolding Fading)';
     }
     const logEl = $('mentorRecentLog');
     if (logEl) {
@@ -361,7 +373,7 @@
     try {
       if (bridge?.api) {
         const res = await bridge.api('mentor_feedback', payload);
-        if (res?.mentor_stats) renderStatsBar(res.mentor_stats);
+        if (res?.mentor_stats) renderStatsBar(res.mentor_stats, res.autonomy);
       }
       if (rating === 'helpful') {
         showFeedbackStatus('Obrigado! Validação registrada no SQLite — calibração confirmada para seu perfil.');
@@ -441,11 +453,14 @@
     const bridge = window.__compassoBridge;
     const st = bridge?.getState?.();
     const rep = bridge?.getReport?.();
-    if (st?.mentor_stats) renderStatsBar(st.mentor_stats);
+    if (st?.mentor_stats) renderStatsBar(st.mentor_stats, st.autonomy);
     if (!st?.active || st?.paused || !rep) return;
+    // Smart Pause: adia intervenções durante aulas ao vivo, reuniões ou modo silencioso
+    if (window.compassoSmartPause || st?.smart_pause?.active) return;
 
     const offsetMin = Number(st?.mentor_stats?.sensitivity_offset || 0);
-    const cooldownMs = Math.max(8, 15 + offsetMin) * 60 * 1000;
+    const fadingBonus = Number(st?.autonomy?.fading_bonus_min || 0);
+    const cooldownMs = Math.max(8, 15 + offsetMin + fadingBonus) * 60 * 1000;
     const totalSec = Number(rep.total || 0);
     if (totalSec < 300) return; // espera pelo menos 5 min de sessão real
 
@@ -455,7 +470,7 @@
     const postureOk = Number(rep.posture || 0);
     const postureBadPct = poseCov >= 60 ? Math.round((100 * (poseCov - postureOk)) / poseCov) : 0;
     const elapsedMin = Math.round(Number(st.elapsed || 0) / 60);
-    const fatigueThr = Math.max(25, 40 + offsetMin);
+    const fatigueThr = Math.max(25, 40 + offsetMin + fadingBonus);
 
     // 1. Fadiga sustentada (bloco longo ou postura caindo muito)
     if ((elapsedMin >= fatigueThr || (postureBadPct >= 65 && totalSec >= 600)) && now - (lastTriggerAt.fatigue || 0) > cooldownMs) {
@@ -511,6 +526,15 @@
 
     document.querySelectorAll('[data-mentor-proto]').forEach((btn) => {
       btn.addEventListener('click', () => renderProtocol(btn.dataset.mentorProto));
+    });
+
+    // Botões de acesso direto em 1 clique na Aba 1 (zero menu escondido)
+    document.querySelectorAll('[data-quick-proto]').forEach((btn) => {
+      btn.addEventListener('click', () => openModal(btn.dataset.quickProto || 'fatigue'));
+    });
+    $('openPersonasQuick')?.addEventListener('click', () => {
+      openModal(activeProtocolId);
+      setTimeout(() => $('mentorPersonasSection')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 80);
     });
 
     $('mentorHelpfulBtn')?.addEventListener('click', () => submitFeedback('helpful', '', false));

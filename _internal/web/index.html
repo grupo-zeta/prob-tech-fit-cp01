@@ -218,21 +218,28 @@
             <small class="tagline">aprendizagem autorregulada · ufrpe</small>
           </div>
           <span class="st-badge">v4.2 PRO</span>
-          <span class="st-chip"><span class="privacy-dot"></span>Anti-smartphone ativo</span>
+          <button type="button" class="st-chip smart-pause-chip" id="smartPauseChip" title="Clique para alternar Modo Aula/Reunião (Smart Pause: adia avisos sem interromper)">
+            <span class="privacy-dot"></span><span id="smartPauseChipText">Alertas inteligentes</span>
+          </button>
         </div>
 
         <div class="st-header-actions">
-          <button type="button" class="alba-pill mentor-pill" id="mentorCoachBtn" title="Mentor Científico de Reeducação: evidências, micro-práticas guiadas e personas">✦ Mentor</button>
-          <button type="button" class="alba-pill voice-pill" id="voiceCoachBtn" title="Comando de voz e diálogo local com o Compasso (Web Speech + Ollama / Inkling 2 Mini)">🎙 Voz</button>
-          <button type="button" class="alba-pill" data-sessao="1" title="Pausa de respiração guiada Alba (1 min)">◌ Respirar</button>
-          <button type="button" class="cena-pill" id="cena" title="Alternar cena de luz"><i></i><span id="cenaNome">Névoa verde</span></button>
-          <button type="button" id="breatheToggle" title="Micropausa respiratória 4-4-4">4-4-4</button>
+          <button type="button" class="alba-pill mentor-pill" id="mentorCoachBtn" title="Mentor Científico: evidências, micro-práticas guiadas e personas">✦ Mentor</button>
+          <button type="button" class="alba-pill voice-pill" id="voiceCoachBtn" title="Comando de voz e diálogo local com o Compasso">🎙 Voz</button>
+          <button type="button" class="alba-pill" data-sessao="1" title="Pausa de respiração guiada (1 min)">◌ Respirar</button>
           <button type="button" id="widgetToggle" title="Modo Widget (Relógio compacto)"><span id="widgetToggleLabel">Relógio</span></button>
-          <button type="button" id="openTutorial" title="Guia rápido">Guia</button>
           <button type="button" id="logoutBtn" class="user-pill-btn" title="Trocar perfil"><span id="userBadgeName" class="st-avatar">Perfil</span></button>
-          <button type="button" id="pin" title="Fixar janela">Fixar</button>
-          <button type="button" id="web" title="Abrir painel em nova aba">Web ↗</button>
-          <button type="button" id="minimize" title="Minimizar">—</button>
+          <details class="header-more-menu" id="headerMoreMenu">
+            <summary title="Mais controles de aparência e janela" aria-label="Mais opções">⋯</summary>
+            <div class="header-more-panel">
+              <button type="button" class="cena-pill" id="cena" title="Alternar cena de luz"><i></i><span id="cenaNome">Névoa verde</span></button>
+              <button type="button" id="breatheToggle" title="Micropausa respiratória 4-4-4">Respiração 4-4-4</button>
+              <button type="button" id="openTutorial" title="Guia rápido">Guia rápido</button>
+              <button type="button" id="pin" title="Fixar janela">Fixar janela</button>
+              <button type="button" id="web" title="Abrir painel em nova aba">Abrir no navegador ↗</button>
+              <button type="button" id="minimize" title="Minimizar para widget">— Minimizar</button>
+            </div>
+          </details>
         </div>
       </div>
 
@@ -298,6 +305,21 @@
       </div>
     </article>
 
+    <!-- FAIXA DE ACESSO DIRETO (1 CLIQUE · ZERO MENU ESCONDIDO) -->
+    <article class="quick-hub st-card" aria-label="Acesso rápido ao Mentor Científico e autonomia">
+      <div class="quick-hub__status">
+        <span class="quick-pill quick-pill--ctx" id="liveContextBadge" title="Classificação automática do contexto da aba/janela atual">Contexto: Aguardando</span>
+        <span class="quick-pill quick-pill--autonomy" id="autonomyChip" title="Autonomia Cognitiva (Scaffolding Fading): conforme seus hábitos melhoram, o Compasso reduz avisos automaticamente">Autonomia · Guia Ativo</span>
+      </div>
+      <div class="quick-hub__actions" role="group" aria-label="Micro-práticas científicas em 1 clique">
+        <button type="button" class="quick-action-btn" data-quick-proto="fatigue" title="Pausa Restauradora 20-20-20 + respiração (Albulescu et al., 2022)">⏱ Pausa 60s</button>
+        <button type="button" class="quick-action-btn" data-quick-proto="fragmentation" title="Estacionamento de Pensamentos + 1 Meta (Leroy, 2009)">📌 Estacionar</button>
+        <button type="button" class="quick-action-btn" data-quick-proto="stuck" title="Protocolo 1 Hipótese em 5 min (Sweller, 1988)">💡 1 Hipótese</button>
+        <button type="button" class="quick-action-btn" data-quick-proto="recall" title="Check-in de Recuperação Ativa 45s (Roediger & Karpicke, 2006)">🧠 Recuperar</button>
+        <button type="button" class="quick-action-btn quick-action-btn--accent" id="openPersonasQuick" title="Simular cenários reais com 1 clique (teste / apresentação)">🎭 Personas</button>
+      </div>
+    </article>
+
     <div class="focus-col-left">
       <article class="timer-card st-card">
         <div class="timer-row bg-status-row">
@@ -317,6 +339,17 @@
         <div class="timer-meta-row">
           <label class="camera-auto"><input id="aiAutopilot" type="checkbox" checked> Auto-Piloto IA</label>
           <label class="camera-auto"><input id="cameraAuto" type="checkbox" checked> Câmera automática</label>
+          <label class="camera-auto" title="Silencia e adia avisos do Mentor durante aulas ao vivo, reuniões ou apresentações"><input id="smartPauseManual" type="checkbox"> Modo Aula / Reunião</label>
+        </div>
+        <div id="postSessionReflectBar" class="post-reflect-bar" hidden>
+          <div class="post-reflect-head">
+            <b>Autorreflexão rápida (1 linha)</b>
+            <button type="button" id="closePostReflect" class="mini-close-btn" aria-label="Fechar">✕</button>
+          </div>
+          <div class="post-reflect-row">
+            <input id="postReflectInput" type="text" maxlength="240" placeholder="O que você consolidou ou onde travou neste bloco?">
+            <button type="button" id="savePostReflect" class="primary compact">Salvar</button>
+          </div>
         </div>
         <details class="manual-override-details">
           <summary>Atividade &amp; duração manual</summary>
@@ -500,7 +533,7 @@
           </div>
         </div>
         <div class="camera-controls">
-          <div class="arrow-legend"><span class="gaze-arrow">↗ Olhar</span><span class="head-arrow">↗ Cabeça</span></div>
+          <div class="arrow-legend"><span class="gaze-arrow">↗ Olhar</span><span class="head-arrow">↗ Cabeça</span><span id="cameraEcoBadge" class="eco-fps-badge" title="Frequência adaptativa local para economizar CPU e bateria">Eco adaptativo</span></div>
           <button id="cameraToggle">Ativar câmera</button>
           <span id="cameraHelp" hidden>Local</span>
         </div>
@@ -574,6 +607,50 @@
           </div>
         </div>
       </article>
+
+      <!-- NARRATIVA + AUTORREFLEXÃO 1-CLIQUE & EVOLUÇÃO LONGITUDINAL / AUTONOMIA -->
+      <div class="report-srl-grid">
+        <article class="st-card narrative-card">
+          <div class="section-heading">
+            <h2 class="st-card-title">Narrativa do dia &amp; Autorreflexão</h2>
+            <span class="badge">Zimmerman · SRL</span>
+          </div>
+          <p id="dailyNarrativeText" class="narrative-story">Use o computador normalmente para gerar sua narrativa automática do dia.</p>
+          <div class="reflect-quick-box">
+            <div class="reflect-moods" role="group" aria-label="Como foi o bloco">
+              <button type="button" class="reflect-mood active" data-reflect-mood="flow">⚡ Fluí bem</button>
+              <button type="button" class="reflect-mood" data-reflect-mood="stuck">🧩 Travei</button>
+              <button type="button" class="reflect-mood" data-reflect-mood="tired">😮‍💨 Cansaço</button>
+            </div>
+            <form id="reflectionForm" class="reflect-form">
+              <input id="reflectionInput" type="text" maxlength="300" placeholder="1 frase: o que você consolidou ou onde travou hoje?" autocomplete="off">
+              <button type="submit" class="primary compact">Salvar</button>
+            </form>
+            <div id="reflectionList" class="reflect-list"></div>
+          </div>
+        </article>
+
+        <article class="st-card evolution-card">
+          <div class="section-heading">
+            <h2 class="st-card-title">Evolução &amp; Autonomia (Fading)</h2>
+            <span id="autonomyLevelBadge" class="badge">Guia Ativo</span>
+          </div>
+          <div class="autonomy-meter">
+            <div class="autonomy-meter__top">
+              <strong id="autonomyScoreVal">0%</strong>
+              <small id="autonomySummaryText" class="muted tiny">Construindo seus primeiros hábitos autorregulados.</small>
+            </div>
+            <div class="progress kpi-bar"><i id="autonomyBar" style="width:0%"></i></div>
+          </div>
+          <p id="evoHeadline" class="tiny muted" style="margin:10px 0 6px">Dia 1 de linha de base — continue usando para acompanhar sua curva semanal.</p>
+          <div class="evo-kpis">
+            <div><span>Foco recente</span><b id="evoFocusDelta">—</b></div>
+            <div><span>Trocas/min</span><b id="evoSwitchDelta">—</b></div>
+            <div><span>Práticas SRL</span><b id="evoPracticesTotal">0</b></div>
+          </div>
+          <div id="evoBars" class="evo-bars" aria-label="Evolução diária de foco"></div>
+        </article>
+      </div>
 
       <article class="st-card">
         <div class="section-heading">
@@ -874,15 +951,20 @@
   <div class="mentor-stats-row">
     <div><span>Práticas concluídas</span><b id="mentorStatPractices">0</b></div>
     <div><span>Acurácia percebida</span><b id="mentorStatAccuracy">Em calibração</b></div>
-    <div><span>Sensibilidade IA</span><b id="mentorStatSensitivity">Padrão</b></div>
+    <div><span>Autonomia / Fading</span><b id="mentorStatSensitivity">Guia Ativo</b></div>
+  </div>
+
+  <div class="mentor-personas-direct" id="mentorPersonasSection">
+    <div class="mentor-personas-head">
+      <span>SIMULAR CENÁRIO REAL (1 CLIQUE · TESTE / APRESENTAÇÃO)</span>
+    </div>
+    <div id="mentorPersonaList" class="voice-chips"></div>
   </div>
 
   <details class="voice-engine-details">
-    <summary>Histórico de reeducação &amp; Simulador de Personas (teste / pitch)</summary>
+    <summary>Histórico de micro-práticas registradas</summary>
     <div class="voice-engine-body">
       <div id="mentorRecentLog" class="mentor-recent-log"></div>
-      <p class="muted tiny" style="margin:6px 0 2px">Simular intervenção proativa + notificação nativa por persona:</p>
-      <div id="mentorPersonaList" class="voice-chips"></div>
     </div>
   </details>
 </dialog>
