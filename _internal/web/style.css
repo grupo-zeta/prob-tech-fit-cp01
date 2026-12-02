@@ -3849,6 +3849,25 @@ body.widget-mode .win7-gadget {
   border-color: transparent;
   font-weight: 600;
 }
+.reflect-suggest-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.reflect-suggest-chip {
+  min-height: 26px;
+  padding: 3px 10px;
+  border-radius: 99px;
+  font-size: 11px;
+  color: var(--ouro);
+  background: rgba(239, 217, 184, 0.08);
+  border: 1px dashed rgba(239, 217, 184, 0.3);
+}
+.reflect-suggest-chip:hover {
+  background: rgba(239, 217, 184, 0.16);
+  border-style: solid;
+}
 .reflect-form {
   display: flex;
   gap: 8px;

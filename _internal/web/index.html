@@ -282,16 +282,16 @@
     <!-- FAIXA COMPACTA DE CENÁRIO + LOGOTIPO 3D -->
     <article class="studio-strip studio-strip--slim st-card">
       <div class="studio-strip__txt">
-        <p class="eyebrow"><i></i>ESTUDO AUTORREGULADO</p>
+        <p class="eyebrow"><i></i>ESTUDO AUTORREGULADO · 100% AUTOMÁTICO</p>
         <h1>No seu <em>ritmo.</em></h1>
         <div class="scenario-bar" role="group" aria-label="Cenário de estudo">
-          <button type="button" class="scenario-pill active" data-study-scenario="programming">Programação</button>
+          <button type="button" class="scenario-pill active" data-study-scenario="auto">Auto</button>
+          <button type="button" class="scenario-pill" data-study-scenario="programming">Programação</button>
           <button type="button" class="scenario-pill" data-study-scenario="reading">Leitura</button>
           <button type="button" class="scenario-pill" data-study-scenario="exercises">Exercícios</button>
           <button type="button" class="scenario-pill" data-study-scenario="writing">Escrita / TCC</button>
-          <button type="button" class="scenario-pill" data-study-scenario="auto">Auto</button>
         </div>
-        <p id="studyScenarioDesc" class="scenario-desc-quiet">IDE, Terminal e Documentação · foco, pausas e gatilhos locais.</p>
+        <p id="studyScenarioDesc" class="scenario-desc-quiet">Detecta automaticamente sua atividade (código, leitura, escrita) · zero configuração.</p>
       </div>
 
       <div class="studio-strip__orb">
@@ -622,6 +622,7 @@
               <button type="button" class="reflect-mood" data-reflect-mood="stuck">🧩 Travei</button>
               <button type="button" class="reflect-mood" data-reflect-mood="tired">😮‍💨 Cansaço</button>
             </div>
+            <div id="reflectSuggestChips" class="reflect-suggest-chips" aria-label="Registrar reflexão em 1 clique"></div>
             <form id="reflectionForm" class="reflect-form">
               <input id="reflectionInput" type="text" maxlength="300" placeholder="1 frase: o que você consolidou ou onde travou hoje?" autocomplete="off">
               <button type="submit" class="primary compact">Salvar</button>

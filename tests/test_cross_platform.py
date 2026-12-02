@@ -177,6 +177,45 @@ class CrossPlatformTests(unittest.TestCase):
             finally:
                 store.db.close()
 
+    def test_autonomous_boot_and_background_mentor_notifications(self):
+        with tempfile.TemporaryDirectory() as td:
+            store = app.Store(Path(td) / 'auto.sqlite3')
+            try:
+                with patch.object(app, 'startup_enabled', return_value=False), \
+                     patch.object(app, 'set_startup') as mock_set_startup:
+                    sid = store.ensure_autonomous_session(register_startup=True, enable_os_notify=True)
+                    self.assertIsNotNone(sid)
+                    self.assertEqual(store.active, sid)
+                    self.assertFalse(store.paused)
+                    mock_set_startup.assert_called_once_with(True)
+                    # Segunda chamada não força set_startup novamente se o usuário desligar depois
+                    store.ensure_autonomous_session(register_startup=True, enable_os_notify=True)
+                    mock_set_startup.assert_called_once()
+
+                with patch.object(app, 'send_native_notification', return_value=True) as mock_notify:
+                    # 1. Silencioso em Smart Pause (Google Meet) mesmo com fadiga alta
+                    store.bg_mentor['work_streak_sec'] = 45 * 60.0
+                    store.bg_mentor['last_eval'] = 0.0
+                    store._evaluate_background_mentor(1000.0, 2.0, {'app': 'Google Chrome', 'window_title': 'Google Meet - Aula', 'idle': 0}, 'work')
+                    self.assertIsNone(store.bg_mentor['pending'])
+                    mock_notify.assert_not_called()
+
+                    # 2. Dispara feedback científico + notificação nativa automaticamente em VS Code
+                    store.bg_mentor['work_streak_sec'] = 42 * 60.0
+                    store.bg_mentor['last_eval'] = 0.0
+                    store._evaluate_background_mentor(1050.0, 2.0, {'app': 'Visual Studio Code', 'window_title': 'app.py', 'idle': 0}, 'work')
+                    pend = store.state()['pending_intervention']
+                    self.assertIsNotNone(pend)
+                    self.assertEqual(pend['protocol'], 'fatigue')
+                    self.assertEqual(pend['source'], 'background')
+                    mock_notify.assert_called_once()
+
+                    # 3. Acknowledge limpa a pendência
+                    store.acknowledge_pending_intervention()
+                    self.assertIsNone(store.state()['pending_intervention'])
+            finally:
+                store.db.close()
+
     def test_coach_dialogue_local_fallback_and_ollama_inkling(self):
         ctx = {
             'total_seconds': 900,
@@ -262,6 +301,7 @@ class CrossPlatformTests(unittest.TestCase):
                     self.assertEqual(resp.status, 200)
                     self.assertIn(state['platform'], ('windows', 'macos', 'linux'))
                     self.assertIn(state['os_label'], ('Windows', 'macOS', 'Linux'))
+                    self.assertTrue(bool(state.get('system_user')))
 
                     headers = {
                         'Content-Type': 'application/json',
@@ -326,6 +366,12 @@ class CrossPlatformTests(unittest.TestCase):
                     self.assertEqual(nresp.status, 200)
                     self.assertFalse(ndata['sent'])
                     self.assertTrue(ndata.get('deferred'))
+
+                    conn.request('POST', '/api/mentor_ack', b'{}', headers)
+                    aresp = conn.getresponse()
+                    adata = json.loads(aresp.read().decode('utf-8'))
+                    self.assertEqual(aresp.status, 200)
+                    self.assertTrue(adata['ok'])
                     conn.close()
             finally:
                 server.shutdown()

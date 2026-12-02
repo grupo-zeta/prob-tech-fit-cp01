@@ -379,6 +379,7 @@ document.querySelectorAll('.auth-tab').forEach(btn => {
  btn.onclick = () => setAuthTab(btn.dataset.authTab);
 });
 function enterCompassoApp(user, isNewProfile = false, interactiveLogin = false) {
+ try { sessionStorage.removeItem('compasso.manualLogout'); } catch(_) {}
  const displayName = (user?.name || user?.email?.split('@')[0] || 'Voc\u00EA').trim();
  const shortName = displayName.split(/\s+/)[0] || 'Perfil';
  if ($('userBadgeName')) $('userBadgeName').textContent = shortName;
@@ -438,13 +439,17 @@ try {
   };
  }
  const savedUserRaw = localStorage.getItem('compasso.authUser');
+ const manualLogout = (() => { try { return sessionStorage.getItem('compasso.manualLogout') === '1'; } catch(_) { return false; } })();
  if (savedUserRaw) {
   const savedUser = JSON.parse(savedUserRaw);
   if ($('authEmail') && savedUser.email) $('authEmail').value = savedUser.email;
   if ($('authName') && savedUser.name) $('authName').value = savedUser.name;
-  if (savedUser.remember !== false) setTimeout(() => enterCompassoApp(savedUser), 0);
- } else if (new URLSearchParams(location.search).has('startup')) {
-  setTimeout(() => enterCompassoApp({ name: 'Usuário', email: 'local@compasso', preset: 0, remember: true }), 0);
+  if (savedUser.remember !== false && !manualLogout) setTimeout(() => enterCompassoApp(savedUser), 0);
+ } else if (!manualLogout) {
+  // Pré-configurado: entra automaticamente com perfil local zero-fricção (sem parede de login)
+  const autoProfileUser = { name: 'Estudante', email: 'local@compasso', preset: 0, remember: true, autoCreated: true };
+  try { localStorage.setItem('compasso.authUser', JSON.stringify(autoProfileUser)); } catch(_) {}
+  setTimeout(() => enterCompassoApp(autoProfileUser), 0);
  }
  renderSavedAccountChips();
 } catch(_) {}
@@ -497,6 +502,7 @@ if ($('authForm')) $('authForm').onsubmit = e => {
  enterCompassoApp(user, authMode === 'register', true);
 };
 if ($('logoutBtn')) $('logoutBtn').onclick = () => {
+ try { sessionStorage.setItem('compasso.manualLogout', '1'); } catch(_) {}
  if (isWidgetMode) toggleWidgetMode();
  renderSavedAccountChips();
  document.title = 'Compasso • Login';
@@ -653,7 +659,18 @@ async function refresh(){
  window.__compasso3d?.setFocusState?.(active?(state.paused?'paused':'focus'):'idle');
  if($('autoStatusHeadline')){
   const isHobby=typeof auto!=='undefined'&&auto.kind==='hobby';
-  $('autoStatusHeadline').textContent=!active?'Aguardando início do monitoramento':state.paused?'Monitoramento pausado':isHobby?'Hobby reconhecido · alertas silenciados':'Monitorando em segundo plano';
+  $('autoStatusHeadline').textContent=!active?'Aguardando início do monitoramento':state.paused?'Monitoramento pausado':window.compassoSmartPause?'Modo Aula / Reunião · alertas adiados':isHobby?'Hobby reconhecido · alertas silenciados':'Automático com o sistema · gerando feedback';
+ }
+ // Enriquece perfil automático com o nome do usuário do Windows/macOS sem pedir login
+ if(state.system_user&&$('userBadgeName')&&$('userBadgeName').textContent==='Estudante'){
+  try{
+   const curU=JSON.parse(localStorage.getItem('compasso.authUser')||'null');
+   if(curU?.autoCreated){
+    curU.name=state.system_user;
+    localStorage.setItem('compasso.authUser',JSON.stringify(curU));
+    $('userBadgeName').textContent=state.system_user;
+   }
+  }catch(_){}
  }
  $('status').textContent=active?(state.paused?'Pausado \u00B7 4-4-4':'Em segundo plano'):'Fase 1 \u00B7 Aguardando';
  $('start').disabled=active;$('start').textContent=active?'Em andamento':'Iniciar monitoramento';$('start').classList.toggle('running-indicator',active);$('pause').disabled=!active;$('finish').disabled=!active;$('cancelSession').disabled=!active;$('pause').textContent=state.paused?'Retomar':'Pausar';
@@ -737,6 +754,27 @@ function renderReport(){
  $('sessions').innerHTML=r.sessions.length?r.sessions.map(s=>`<div class="session"><span><b>${esc(s.project)}</b><br><small>${new Date(s.started).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})} · ${s.status==='completed'?'Concluída':s.status==='interrupted'?'Interrompida':'Em andamento'}</small></span><span>${duration(s.seconds)} / ${s.goal?s.goal+' min':'contínuo'}</span></div>`).join(''):'<p class="empty">Nenhuma sessão neste dia.</p>';
  if($('dailyNarrativeText')){
   $('dailyNarrativeText').textContent=r.daily_narrative||'Use o computador normalmente para gerar sua narrativa automática do dia.';
+ }
+ if($('reflectSuggestChips')){
+  const topApp=(r.apps||[]).find(a=>a?.app&&!/compasso|windows \/ protegido/i.test(a.app))?.app||'estudo';
+  const suggestions=[
+   {mood:'flow',label:`⚡ Mantive foco em ${topApp}`},
+   {mood:'tired',label:'😮‍💨 Fiz pausa para evitar fadiga'},
+   {mood:'stuck',label:'🧩 Muitas trocas de aba — vou focar 1 meta'},
+  ];
+  const sig=suggestions.map(s=>s.label).join('|');
+  if($('reflectSuggestChips').dataset.sig!==sig){
+   $('reflectSuggestChips').dataset.sig=sig;
+   $('reflectSuggestChips').replaceChildren(...suggestions.map(item=>{
+    const b=document.createElement('button');
+    b.type='button';
+    b.className='reflect-suggest-chip';
+    b.textContent=item.label;
+    b.title='Registrar em 1 clique sem digitar';
+    b.onclick=safe(()=>submitReflectionText(item.label.replace(/^[^\wÀ-ÿ]+/,'').trim(),item.mood));
+    return b;
+   }));
+  }
  }
  if($('reflectionList')){
   const moodIcons={flow:'⚡ Fluí bem',stuck:'🧩 Travei',tired:'😮‍💨 Cansaço',calm:'🌿 Tranquilo'};

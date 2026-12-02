@@ -266,9 +266,9 @@
   function readSavedScenario() {
     try {
       const v = localStorage.getItem(STORAGE_KEY);
-      return v && (v === 'auto' || SCENARIOS[v]) ? v : 'programming';
+      return v && (v === 'auto' || SCENARIOS[v]) ? v : 'auto';
     } catch {
-      return 'programming';
+      return 'auto';
     }
   }
 

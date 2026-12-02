@@ -134,6 +134,7 @@
   let practiceRemaining = 0;
   let lastTriggerAt = {};
   let lastEvalAt = 0;
+  let lastPendingId = null;
   let latestStats = null;
 
   function clearPracticeTimer() {
@@ -406,6 +407,7 @@
   function hideBanner() {
     const banner = $('mentorBanner');
     if (banner) banner.hidden = true;
+    window.__compassoBridge?.api?.('mentor_ack', {}).catch(() => {});
   }
 
   async function notifyNative(title, message, force = false) {
@@ -441,11 +443,22 @@
     showFeedbackStatus(`Persona "${p.name}" simulada · notificação nativa enviada ao sistema!`);
   }
 
+  function syncBackgroundIntervention() {
+    const st = window.__compassoBridge?.getState?.();
+    const pend = st?.pending_intervention;
+    if (st?.mentor_stats) renderStatsBar(st.mentor_stats, st.autonomy);
+    if (pend && pend.id && pend.id !== lastPendingId && !window.compassoSmartPause) {
+      lastPendingId = pend.id;
+      showBanner(pend.protocol || 'fatigue', pend.message || '', '');
+    }
+  }
+
   /**
    * Avalia sinais reais da sessão a cada 30s e intervém proativamente (JITAI)
    * com notificação nativa + cartão científico explicativo, respeitando cooldown e calibração.
    */
   function evaluateProactive() {
+    syncBackgroundIntervention();
     const now = Date.now();
     if (now - lastEvalAt < 25000) return;
     lastEvalAt = now;
@@ -566,6 +579,7 @@
     }
 
     renderProtocol('fatigue');
+    setInterval(syncBackgroundIntervention, 4000);
     setInterval(evaluateProactive, 15000);
   }
 

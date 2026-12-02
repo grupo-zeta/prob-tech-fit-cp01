@@ -105,7 +105,20 @@ DIST_APPS = {
     'spotify', 'discord', 'steam', 'tv', 'music', 'música',
     'whatsapp', 'telegram', 'messages', 'mensagens',
 }
+HOBBY_SILENT_APPS = {
+    'steam', 'epicgameslauncher', 'riotclientservices', 'spotify',
+    'music', 'música', 'tv', 'netflix', 'vlc', 'crunchyroll',
+}
 _INVISIBLE_TEXT_RE = re.compile(r'[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]+')
+
+
+def get_system_user_name():
+    raw = clean_monitor_text(os.environ.get('USERNAME') or os.environ.get('USER') or '')
+    cleaned = re.sub(r'[._-]+', ' ', raw).strip()
+    first = cleaned.split()[0] if cleaned else ''
+    if not first or first.lower() in ('root', 'admin', 'administrator', 'user', 'usuario', 'default'):
+        return 'Estudante'
+    return first[:24].capitalize()
 
 
 def clean_monitor_text(value):
@@ -250,7 +263,47 @@ class Store:
         self.coaching_cooldown = 0.0
         self.flow_cooldown = 0.0
         self.last_native_notify = 0.0
+        self.bg_mentor = dict(
+            last_eval=0.0, last_fired={}, switch_times=[], work_streak_sec=0.0,
+            away_sec=0.0, last_app='', pending=None, notify_os=False,
+        )
         self.context = ContextManager(self, ROOT, Path(path).resolve().parent)
+
+    def ensure_autonomous_session(self, register_startup=False, enable_os_notify=True):
+        """Pré-configura o Compasso para rodar 100% no piloto automático desde a inicialização."""
+        with self.lock:
+            self.bg_mentor['notify_os'] = bool(enable_os_notify)
+            if register_startup:
+                row = self.db.execute("SELECT value FROM settings WHERE key='startup_bootstrapped'").fetchone()
+                if not row:
+                    try:
+                        if not startup_enabled():
+                            set_startup(True)
+                    except Exception:
+                        pass
+                    self.db.execute("INSERT OR REPLACE INTO settings(key, value) VALUES('startup_bootstrapped', '1')")
+                    self.db.commit()
+            if not self.active:
+                cur = self.db.execute(
+                    "INSERT INTO sessions(started,project,goal,status,objective,options) VALUES(?,?,0,'active',?,?)",
+                    (
+                        self.now(),
+                        'Uso Contínuo (IA · Automático)',
+                        'Acompanhamento contínuo e reeducação cognitiva automática',
+                        json.dumps(self.context.validate_options({})),
+                    ),
+                )
+                self.active, self.paused = cur.lastrowid, False
+                self.db.commit()
+                self.report_cache = None
+                self.last = time.monotonic()
+                self.previous = normalize_live_snapshot(self.monitor.snapshot())
+            return self.active
+
+    def acknowledge_pending_intervention(self):
+        with self.lock:
+            self.bg_mentor['pending'] = None
+            return dict(ok=True)
 
     @staticmethod
     def now():
@@ -330,6 +383,119 @@ class Store:
                 title='Excelente foco e domínio da atividade!',
                 message=f'Parabéns! Você manteve {mins} minutos de foco contínuo e consistente em "{st["title"]}", demonstrando ótimo ritmo e habilidade.',
                 from_context=st['title'], to_context='', seconds=round(st['seconds']),
+            )
+        self._evaluate_background_mentor(now, delta, sample, role)
+
+    def _fire_bg_intervention(self, now, protocol, title, message, cite):
+        bm = self.bg_mentor
+        bm['last_fired'][protocol] = now
+        bm['pending'] = dict(
+            id=int(time.time()),
+            ts=self.now(),
+            protocol=protocol,
+            title=title,
+            message=message,
+            cite=cite,
+            source='background',
+        )
+        if bm.get('notify_os') and (now - self.last_native_notify >= 180):
+            try:
+                if send_native_notification(title=title, message=message, subtitle='Compasso · Mentor Automático'):
+                    self.last_native_notify = now
+            except Exception:
+                pass
+
+    def _evaluate_background_mentor(self, now, delta, sample, role):
+        """Motor científico autônomo (JITAI) em segundo plano — funciona mesmo com a janela minimizada."""
+        bm = self.bg_mentor
+        app_name = clean_monitor_text(sample.get('app', ''))
+        low_app = app_name.lower()
+        title = clean_monitor_text(sample.get('window_title', ''))
+        idle_s = float(sample.get('idle') or 0.0)
+
+        # Rastreia alternâncias reais entre aplicativos (últimos 10 min)
+        if app_name and low_app != 'compasso':
+            if bm['last_app'] and bm['last_app'].lower() != low_app:
+                bm['switch_times'].append(now)
+            bm['last_app'] = app_name
+        bm['switch_times'] = [t for t in bm['switch_times'] if now - t <= 600.0]
+
+        is_hobby = low_app in HOBBY_SILENT_APPS
+        is_smart_pause = detect_smart_pause(app_name, title)['active']
+        is_away = idle_s >= 60.0 or is_hobby
+
+        if is_away:
+            bm['away_sec'] += delta
+            if bm['away_sec'] >= 90.0:
+                bm['work_streak_sec'] = 0.0
+            return
+
+        prev_away = bm['away_sec']
+        bm['away_sec'] = 0.0
+
+        if role == 'work':
+            bm['work_streak_sec'] += delta
+        elif role == 'distraction' and self.streak['seconds'] >= 90.0:
+            bm['work_streak_sec'] = max(0.0, bm['work_streak_sec'] - delta)
+
+        if is_smart_pause:
+            return
+
+        if now - bm['last_eval'] < 20.0:
+            return
+        bm['last_eval'] = now
+
+        ms = self.mentor_stats()
+        au = self.report_cache[2].get('autonomy') if self.report_cache else None
+        offset_min = int(ms.get('sensitivity_offset') or 0)
+        fading_min = int((au or {}).get('fading_bonus_min') or 0)
+        cooldown_sec = max(8, 15 + offset_min + fading_min) * 60.0
+
+        # 1. Retorno após pausa longa (>= 5 min) -> Recuperação Ativa (Roediger & Karpicke, 2006)
+        if role == 'work' and prev_away >= 300.0 and (now - bm['last_fired'].get('recall', 0.0)) >= cooldown_sec:
+            self._fire_bg_intervention(
+                now,
+                protocol='recall',
+                title='Compasso · Retomada com Recuperação Ativa',
+                message='Bom retorno! Antes de reler tudo, tente lembrar por 45s onde parou (Roediger & Karpicke, 2006).',
+                cite='Roediger & Karpicke (2006) · Dunlosky et al. (2013)',
+            )
+            return
+
+        # 2. Fadiga sustentada -> Pausa Restauradora (Albulescu et al., 2022)
+        fatigue_sec = max(25, 40 + offset_min + fading_min) * 60.0
+        if role == 'work' and bm['work_streak_sec'] >= fatigue_sec and (now - bm['last_fired'].get('fatigue', 0.0)) >= cooldown_sec:
+            mins = max(25, round(bm['work_streak_sec'] / 60.0))
+            self._fire_bg_intervention(
+                now,
+                protocol='fatigue',
+                title='Compasso · Fadiga elevada detectada',
+                message=f'Você está há ~{mins} min seguidos em foco contínuo. Segundo Albulescu et al. (2022), uma pausa restauradora de 5 min agora evita retrabalho.',
+                cite='Albulescu et al. (2022, PLOS ONE) · Yerkes-Dodson',
+            )
+            return
+
+        # 3. Fragmentação / Resíduo de Atenção (Leroy, 2009)
+        if len(bm['switch_times']) >= 18 and (now - bm['last_fired'].get('fragmentation', 0.0)) >= cooldown_sec:
+            cnt = len(bm['switch_times'])
+            self._fire_bg_intervention(
+                now,
+                protocol='fragmentation',
+                title='Compasso · Atenção fragmentada',
+                message=f'Foram {cnt} trocas de aplicativo nos últimos 10 min. Segundo Leroy (2009), isso cria Resíduo de Atenção — faça 30s de Estacionamento de Pensamentos.',
+                cite='Leroy (2009) · Efeito Zeigarnik',
+            )
+            return
+
+        # 4. Travamento / fuga de trabalho -> distração (Sweller, 1988)
+        if role == 'distraction' and self.streak['seconds'] >= 90.0 and self.streak['last_work_seconds'] >= 120.0 and (now - bm['last_fired'].get('stuck', 0.0)) >= cooldown_sec:
+            origin = self.streak['last_work_app'] or 'seu estudo'
+            self._fire_bg_intervention(
+                now,
+                protocol='stuck',
+                title='Compasso · Protocolo anti-travamento',
+                message=f'Notamos saída de {origin} para {app_name}. Pela Carga Cognitiva (Sweller, 1988), isolar 1 hipótese em 5 min destrava mais rápido.',
+                cite='Sweller (1988) · Zimmerman (2002)',
             )
 
     def category(self, app):
@@ -800,10 +966,12 @@ class Store:
             ms = self.mentor_stats()
             return dict(
                 version='4.2.0', platform=get_platform_id(), os_label=get_os_label(),
+                system_user=get_system_user_name(),
                 token=self.token, active=active, paused=self.paused, elapsed=elapsed, live=self.live,
                 category=live_cat, context_hint=dict(role=ctx_role, label=ctx_label), smart_pause=smart_pause,
                 camera={k: v for k, v in self.camera.items() if k != 'received'},
                 coaching=self.coaching, mentor_stats={k: v for k, v in ms.items() if k != 'today_rows'},
+                pending_intervention=self.bg_mentor.get('pending'),
                 autonomy=self.report_cache[2].get('autonomy'),
                 window_mode=_WINDOW_STATE['mode'], window_maximized=_WINDOW_STATE['maximized'], tray_notify=_WINDOW_STATE['tray_notify'],
                 startup=startup_enabled(), report=self.report_cache[2], context=self.context.status(),
@@ -1339,6 +1507,8 @@ class Handler(SimpleHTTPRequestHandler):
                 result = {'ok': True, 'available': available, 'models': models, 'recommended': 'inkling-2-mini'}
             elif action == 'mentor_feedback':
                 result = self.server.store.record_mentor_feedback(data)
+            elif action == 'mentor_ack':
+                result = self.server.store.acknowledge_pending_intervention()
             elif action == 'reflection':
                 result = self.server.store.record_reflection(data)
             elif action == 'mentor_notify':
@@ -1418,6 +1588,7 @@ def main():
     parser.add_argument('--no-tray', action='store_true', help='Desativar bandeja nativa (Windows)')
     parser.add_argument('--startup', action='store_true', help='Modo inicialização automática com o sistema')
     parser.add_argument('--no-open', action='store_true', help='Iniciar apenas o servidor HTTP local')
+    parser.add_argument('--no-autostart', action='store_true', help='Desativar início automático da sessão contínua ao subir o servidor')
     args = parser.parse_args()
     DATA_ROOT.mkdir(parents=True, exist_ok=True)
     _register_mime_types()
@@ -1435,6 +1606,8 @@ def main():
         except (ValueError, KeyError, TypeError):
             pass
         checkpoint.unlink(missing_ok=True)
+    if not args.no_autostart:
+        server.store.ensure_autonomous_session(register_startup=True, enable_os_notify=True)
 
     def collect():
         while True:
