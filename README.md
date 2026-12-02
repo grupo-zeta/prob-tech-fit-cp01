@@ -1,20 +1,24 @@
 # Compasso
 
-Aplicativo aberto para Windows que acompanha sessões de estudo e trabalho, registra sinais locais e ajuda o próprio usuário a revisar seu ritmo. Interface em português, com foco, relatório e análise de contexto. O código do aplicativo usa licença MIT; as dependências mantêm suas licenças.
+Aplicativo aberto para **Windows e macOS (MacBook Apple Silicon e Intel)** que acompanha sessões de estudo e trabalho, registra sinais locais e ajuda o próprio usuário a revisar seu ritmo. Interface Alba em português, com tela de login editorial, bússola 3D interativa, foco, relatório e análise de contexto. O código do aplicativo usa licença MIT; as dependências mantêm suas licenças.
 
-**Não exige ChatGPT, Codex ou assinatura de IA.** O modo padrão funciona localmente, sem modelo generativo, chave de API ou conta externa. A interpretação das capturas é opcional: Ollama no próprio PC ou OpenAI com chave e créditos próprios.
+**Não exige ChatGPT, Codex ou assinatura de IA.** O modo padrão funciona localmente, sem modelo generativo, chave de API ou conta externa. A interpretação das capturas é opcional: Ollama no próprio PC/Mac ou OpenAI com chave e créditos próprios.
 
 ## Abrir
 
-### Versão portátil para Windows
+### macOS (MacBook M1/M2/M3/M4 e Intel)
 
-Extraia todo o pacote Windows e execute **Compasso.exe**. Mantenha a pasta `_internal` junto do executável. Python já está incluído; não é necessário instalá-lo. Os dados ficam em `%LOCALAPPDATA%\Compasso` e não fazem parte da distribuição. O executável é um build local sem assinatura digital comercial.
+Consulte o guia dedicado em [MACOS.md](MACOS.md). Resumo rápido:
+- **Pelo Terminal:** `python3 app.py --open` (usa apenas a biblioteca padrão do Python 3.9+, sem pacotes `pip`).
+- **Clique duplo no Finder:** execute `chmod +x Iniciar-Compasso.command Parar-Compasso.command` uma vez e abra **Iniciar-Compasso.command**.
+- Os dados ficam em `~/Library/Application Support/Compasso`.
 
-### Código-fonte
+### Windows (versão portátil ou código-fonte)
 
-Instale Python 3.11 ou posterior. Execute `Iniciar-Compasso.vbs`, `Iniciar-Compasso.cmd` ou `python app.py --open`. Não há pacotes pip obrigatórios para rodar o aplicativo. No clone do GitHub, `python preparar_assets.py` baixa uma vez os assets públicos de versões fixas e confere seus hashes. O iniciador faz essa preparação automaticamente. Os pacotes Windows prontos já incluem esses arquivos. Depois da preparação, o núcleo não depende de CDN durante o uso. O iniciador também reconhece um runtime Python local, se já disponível no computador.
+- **Portátil:** execute **Compasso.exe** mantendo a pasta `_internal` junto do executável (Python já incluído; dados em `%LOCALAPPDATA%\Compasso`).
+- **Código-fonte:** instale Python 3.9+ e execute **Iniciar-Compasso.cmd** ou `python app.py --open` (não há pacotes pip obrigatórios).
 
-O HUD abre no Edge; sem Edge, usa o navegador padrão. O servidor atende somente no próprio PC. Para iniciar apenas o servidor: `python app.py --no-open --no-tray`.
+O HUD abre em modo aplicativo no Chrome/Edge/Brave (ou no navegador padrão). O servidor atende somente na própria máquina (`127.0.0.1:8765`). Para iniciar apenas o servidor: `python3 app.py --no-open --no-tray`.
 
 ## Começar uma sessão
 

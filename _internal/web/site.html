@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#1b2a29">
+<title>Compasso • Login</title>
+<meta name="description" content="Compasso Cognitivo — acesso local ao ambiente de aprendizagem autorregulada.">
+<link rel="icon" type="image/svg+xml" href="./brand.svg">
+<link rel="stylesheet" href="./fontes.css">
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body class="auth-active" data-scene="0">
+<div class="atmosphere" id="atm" aria-hidden="true">
+  <div class="sky"></div>
+  <div class="sky-mist"></div>
+  <div class="sky-shade"></div>
+  <div class="ambient-light"></div>
+  <div class="ambient-grain"></div>
+</div>
+
+<!-- AVISO QUANDO A EXTENSÃO PAUSA UM SITE DISTRATIVO (#protegido) -->
+<div class="guard-banner" id="guardBanner" hidden>
+  <div class="guard-banner__inner">
+    <div>
+      <strong>Site pausado durante seu bloco de estudo.</strong>
+      <p>O Compasso protegeu essa aba para preservar seu foco atual.</p>
+    </div>
+    <div class="guard-banner__actions">
+      <button type="button" class="primary compact" data-sessao="1">Respirar 1 min</button>
+      <a class="auth-studio-link" href="/?panel=1">Voltar ao painel →</a>
+    </div>
+  </div>
+</div>
+
+<!-- PÁGINA PRINCIPAL EXCLUSIVA DE LOGIN (ESTÉTICA ALBA + LOGO ORIGINAL 3D) -->
+<section id="authScreen" class="auth-screen" aria-label="Acesso ao Compasso">
+  <div class="auth-shell">
+    <div class="auth-topbar">
+      <div class="auth-topbar-brand">
+        <img src="./brand.svg" class="brand-logo-img" width="28" height="28" alt="Compasso">
+        <span class="auth-topbar-wordmark">compasso<span class="dot">.</span></span>
+        <span class="auth-topbar-sep" aria-hidden="true"></span>
+        <span class="auth-topbar-sub">Aprendizagem autorregulada · UFRPE</span>
+      </div>
+      <div class="auth-topbar-actions">
+        <button type="button" class="alba-pill" data-sessao="1" title="Pausa guiada de respiração (1 min)">◌ Respirar</button>
+        <button type="button" class="cena-pill" data-cena-btn title="Alternar cena de luz"><i></i><span data-cena-nome>Névoa verde</span></button>
+      </div>
+    </div>
+
+    <div class="auth-stage">
+      <div class="auth-showcase">
+        <p class="eyebrow"><i></i>APRENDIZAGEM AUTORREGULADA · UFRPE</p>
+        <h1 class="auth-hero-title">Estude no<br>seu <em>ritmo.</em></h1>
+        <p class="auth-hero-lead">Entenda como você estuda, identifique gatilhos de distração e melhore seu foco — 100% local.</p>
+
+        <div class="auth-orb-stage">
+          <div class="auth-orbit" aria-hidden="true"></div>
+          <div class="auth-ring-canvas" id="authRingCanvas" role="group" aria-label="Logotipo orbital 3D do Compasso — arraste para girar" tabindex="0"></div>
+          <div class="auth-ring-ctl">
+            <span class="auth-ring-meta">↔ Arraste</span>
+            <button type="button" id="authResetar" class="mini-icon-btn" title="Reiniciar rotação">↺</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="auth-panel">
+        <div class="auth-header">
+          <div class="auth-logo-frame" aria-hidden="true">
+            <img src="./brand.svg" class="brand-logo-img" width="28" height="28" alt="">
+          </div>
+          <div class="auth-title-group">
+            <div class="auth-brand-row">
+              <b class="auth-brand-name">compasso<span class="dot">.</span></b>
+              <span class="version">4.2 PRO</span>
+            </div>
+            <small class="auth-tagline">Acesse seu estúdio local de estudo</small>
+          </div>
+        </div>
+
+        <div class="auth-tabs" role="tablist">
+          <button type="button" class="auth-tab active" data-auth-tab="login">Entrar</button>
+          <button type="button" class="auth-tab" data-auth-tab="register">Criar perfil</button>
+        </div>
+
+        <div id="authSavedProfiles" class="auth-saved-profiles" hidden></div>
+
+        <form id="authForm" class="auth-form" autocomplete="on" novalidate>
+          <label id="authNameWrap" class="auth-field" hidden>
+            <span>Nome completo</span>
+            <input id="authName" type="text" maxlength="60" placeholder="Ex.: Igor Santos">
+          </label>
+          <label class="auth-field">
+            <span>E-mail ou usuário</span>
+            <input id="authEmail" type="text" maxlength="100" placeholder="voce@ufrpe.br" required>
+          </label>
+          <label class="auth-field">
+            <span>Senha</span>
+            <input id="authPassword" type="password" maxlength="80" placeholder="••••••••" required>
+          </label>
+          <div id="authPresetWrap" class="auth-auto-badge" hidden>
+            <b>Aprendizagem automática por IA</b>
+            <small>Sem Pomodoro fixo — o Compasso aprende pelo seu uso real do computador.</small>
+          </div>
+          <div class="auth-options-row">
+            <label class="auth-remember"><input id="authRemember" type="checkbox" checked> <span>Manter conectado</span></label>
+            <button type="button" id="authDemoFill" class="auth-demo-btn">Preencher demo</button>
+          </div>
+          <p id="authError" class="auth-error" hidden></p>
+          <p id="authSuccess" class="auth-success" hidden></p>
+          <button type="submit" id="authSubmit" class="primary auth-submit">Entrar</button>
+          <div class="auth-divider"><span>ou</span></div>
+          <button type="button" id="authQuick" class="auth-quick-btn">Acesso rápido local</button>
+        </form>
+      </div>
+    </div>
+
+    <p class="auth-footer-note">Compasso Cognitivo · DC / UFRPE · Windows &amp; macOS · Processamento 100% local</p>
+  </div>
+</section>
+
+<!-- MODAL DE RESPIRAÇÃO GUIADA ALBA -->
+<div class="dlg" id="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="dlgT">
+  <div class="dlg__f" data-fechar></div>
+  <div class="dlg__c">
+    <button class="dlg__x" type="button" data-fechar aria-label="Fechar">✕</button>
+    <p class="dlg__eb" id="dlgEb">SUA PAUSA DE 1 MINUTO</p>
+    <h2 id="dlgT">Um pouco de espaço para respirar.</h2>
+    <p class="dlg__p">Deixe os ombros soltarem. Siga um ritmo confortável antes de voltar à tela.</p>
+    <div class="resp" id="resp">
+      <div class="resp__orb" id="orb"></div>
+      <div class="resp__lab">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M3 8h9a2.5 2.5 0 100-5M3 12h14a3 3 0 110 6M3 16h6"/></svg>
+        <strong id="respT" aria-live="polite">Encontre a sua calma.</strong>
+        <span id="respS">1:00 restante</span>
+      </div>
+    </div>
+    <div class="prog"><i id="prog"></i></div>
+    <div class="dlg__a">
+      <button class="primario" type="button" id="iniciar">Começar · 1 minuto</button>
+      <button class="texto" type="button" data-fechar id="fimBtn">Encerrar sessão</button>
+    </div>
+    <p class="dlg__h" id="dlgH">Fechar encerra a sessão. Só as sessões concluídas são salvas.</p>
+  </div>
+</div>
+
+<script src="./compasso-atmosphere.js"></script>
+<script type="module">
+import { mountCompasso3D, renderFallbackLogo } from './compasso-3d.js';
+
+const host = document.getElementById('authRingCanvas');
+try {
+  mountCompasso3D({
+    host,
+    resetBtn: document.getElementById('authResetar'),
+    compact: false,
+  });
+} catch (err) {
+  console.warn('3D indisponível, exibindo logotipo vetorial original:', err);
+  renderFallbackLogo(host);
+}
+</script>
+<script>
+'use strict';
+(function () {
+  const $ = (id) => document.getElementById(id);
+  let authMode = 'login';
+
+  if (location.hash === '#protegido' && $('guardBanner')) {
+    $('guardBanner').hidden = false;
+  }
+
+  function getSavedAccounts() {
+    try {
+      const list = JSON.parse(localStorage.getItem('compasso.accounts') || '[]');
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveAccount(acc) {
+    try {
+      const list = getSavedAccounts().filter((x) => x.email?.toLowerCase() !== acc.email?.toLowerCase());
+      list.unshift(acc);
+      localStorage.setItem('compasso.accounts', JSON.stringify(list.slice(0, 8)));
+    } catch {}
+  }
+
+  function openPanelWith(user) {
+    try {
+      localStorage.setItem('compasso.authUser', JSON.stringify(user));
+    } catch {}
+    saveAccount(user);
+    location.href = '/?panel=1';
+  }
+
+  function renderSavedProfiles() {
+    const box = $('authSavedProfiles');
+    if (!box) return;
+    const list = getSavedAccounts();
+    if (!list.length || authMode !== 'login') {
+      box.hidden = true;
+      box.replaceChildren();
+      return;
+    }
+    box.hidden = false;
+    box.replaceChildren(
+      ...list.map((acc) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'auth-profile-chip';
+        b.textContent = `${acc.name || acc.email} · IA contínua`;
+        b.onclick = () => openPanelWith({ ...acc, remember: true });
+        return b;
+      })
+    );
+  }
+
+  function setAuthTab(mode) {
+    authMode = mode === 'register' ? 'register' : 'login';
+    document.querySelectorAll('.auth-tab').forEach((t) => {
+      t.classList.toggle('active', t.dataset.authTab === authMode);
+    });
+    const isReg = authMode === 'register';
+    $('authNameWrap').hidden = !isReg;
+    $('authPresetWrap').hidden = !isReg;
+    $('authSubmit').textContent = isReg ? 'Criar perfil e entrar' : 'Entrar';
+    $('authError').hidden = true;
+    $('authSuccess').hidden = true;
+    renderSavedProfiles();
+    if (isReg) setTimeout(() => $('authName')?.focus(), 40);
+  }
+
+  document.querySelectorAll('.auth-tab').forEach((btn) => {
+    btn.onclick = () => setAuthTab(btn.dataset.authTab);
+  });
+
+  try {
+    const saved = JSON.parse(localStorage.getItem('compasso.authUser') || 'null');
+    if (saved?.email) $('authEmail').value = saved.email;
+    if (saved?.name) $('authName').value = saved.name;
+  } catch {}
+  renderSavedProfiles();
+
+  $('authDemoFill').onclick = () => {
+    $('authName').value = 'Igor Santos';
+    $('authEmail').value = 'igor@ufrpe.br';
+    $('authPassword').value = 'compasso42';
+    $('authError').hidden = true;
+  };
+
+  $('authQuick').onclick = () => {
+    const user = {
+      name: $('authName').value.trim() || 'Igor Santos',
+      email: $('authEmail').value.trim() || 'local@ufrpe.br',
+      preset: 0,
+      remember: true,
+    };
+    openPanelWith(user);
+  };
+
+  $('authForm').onsubmit = (e) => {
+    e.preventDefault();
+    const email = $('authEmail').value.trim();
+    const pass = $('authPassword').value;
+    const rawName = $('authName').value.trim();
+    $('authError').hidden = true;
+    $('authSuccess').hidden = true;
+
+    if (authMode === 'register' && !rawName) {
+      $('authError').textContent = 'Informe seu nome para criar o perfil.';
+      $('authError').hidden = false;
+      return;
+    }
+    if (!email || pass.length < 3) {
+      $('authError').textContent = 'Informe seu e-mail ou usuário e uma senha com pelo menos 3 caracteres.';
+      $('authError').hidden = false;
+      return;
+    }
+    const existing = getSavedAccounts().find((x) => x.email?.toLowerCase() === email.toLowerCase());
+    const name = rawName || existing?.name || email.split('@')[0] || 'Usuário';
+    const user = { name, email, pass, preset: 0, remember: !!$('authRemember').checked };
+    openPanelWith(user);
+  };
+})();
+</script>
+</body>
+</html>

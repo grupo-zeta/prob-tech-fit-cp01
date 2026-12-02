@@ -133,7 +133,7 @@ function initWin7ClockTicks() {
   line.setAttribute('y1', (110 + rInner * Math.sin(angle)).toFixed(2));
   line.setAttribute('x2', (110 + rOuter * Math.cos(angle)).toFixed(2));
   line.setAttribute('y2', (110 + rOuter * Math.sin(angle)).toFixed(2));
-  line.setAttribute('stroke', isHour ? '#d1d5db' : '#4b5563');
+  line.setAttribute('stroke', isHour ? '#efd9b8' : 'rgba(214,205,191,0.42)');
   line.setAttribute('stroke-width', isHour ? '2' : '1');
   g.appendChild(line);
  }
@@ -206,6 +206,7 @@ function setWidgetMode(enable) {
  const lbl = $('widgetToggleLabel');
  if (lbl) lbl.textContent = isWidgetMode ? 'Expandir' : 'Rel\u00F3gio';
  else if ($('widgetToggle')) $('widgetToggle').textContent = isWidgetMode ? 'Expandir' : 'Rel\u00F3gio';
+ if (!isWidgetMode) requestAnimationFrame(() => window.__compasso3d?.resizeAll?.());
  updateWin7ClockGadget();
  try {
   if (window.screen && screen.availWidth) {
@@ -353,7 +354,7 @@ function renderSavedAccountChips() {
    if ($('authEmail')) $('authEmail').value = acc.email || '';
    if ($('authName')) $('authName').value = acc.name || '';
    if ($('authPassword')) $('authPassword').value = acc.pass || 'compasso42';
-   enterCompassoApp(acc);
+   enterCompassoApp(acc, false, true);
   };
   return b;
  }));
@@ -377,7 +378,7 @@ function setAuthTab(mode) {
 document.querySelectorAll('.auth-tab').forEach(btn => {
  btn.onclick = () => setAuthTab(btn.dataset.authTab);
 });
-function enterCompassoApp(user, isNewProfile = false) {
+function enterCompassoApp(user, isNewProfile = false, interactiveLogin = false) {
  const displayName = (user?.name || user?.email?.split('@')[0] || 'Voc\u00EA').trim();
  const shortName = displayName.split(/\s+/)[0] || 'Perfil';
  if ($('userBadgeName')) $('userBadgeName').textContent = shortName;
@@ -390,8 +391,9 @@ function enterCompassoApp(user, isNewProfile = false) {
   $('goal').value = String(user.preset);
  }
  document.body.classList.remove('auth-active');
+ requestAnimationFrame(() => window.__compasso3d?.resizeAll?.());
  const qParams = new URLSearchParams(location.search);
- const openAsWidget = !qParams.has('panel') && (qParams.has('startup') || saved('compasso.widgetOnStartup', true));
+ const openAsWidget = !interactiveLogin && !qParams.has('panel') && (qParams.has('startup') || saved('compasso.widgetOnStartup', true));
  if (openAsWidget) setWidgetMode(true);
  else {
   document.title = 'Compasso • Painel';
@@ -460,7 +462,7 @@ if ($('authQuick')) $('authQuick').onclick = () => {
  };
  try { localStorage.setItem('compasso.authUser', JSON.stringify(user)); } catch(_) {}
  saveAccountToStorage(user);
- enterCompassoApp(user, authMode === 'register');
+ enterCompassoApp(user, authMode === 'register', true);
 };
 if ($('authForm')) $('authForm').onsubmit = e => {
  e.preventDefault();
@@ -492,15 +494,16 @@ if ($('authForm')) $('authForm').onsubmit = e => {
   else localStorage.removeItem('compasso.authUser');
  } catch(_) {}
  renderSavedAccountChips();
- enterCompassoApp(user, authMode === 'register');
+ enterCompassoApp(user, authMode === 'register', true);
 };
 if ($('logoutBtn')) $('logoutBtn').onclick = () => {
  if (isWidgetMode) toggleWidgetMode();
  renderSavedAccountChips();
  document.title = 'Compasso • Login';
  document.body.classList.add('auth-active');
+ requestAnimationFrame(() => window.__compasso3d?.resizeAll?.());
 };
-const colors={focus:'#2fb380',study:'#4c7ef3',neutral:'#8b909a',distraction:'#e55353',mixed:'#8b909a'};
+const colors={focus:'#8fd1b5',study:'#9bb8e8',neutral:'#c4b8a8',distraction:'#eb8b92',mixed:'#d6cdbf'};
 const labels={focus:'Foco',study:'Leitura',neutral:'Neutro',distraction:'Distração',mixed:'Misto'};
 let state=null, report=null, token='', tab='focus', pinned=false, suggested=25, stream=null, model=null, cameraOn=false, cameraManual=false, cameraStarting=false, cameraFrameErrors=0, videoVisible=true, cameraGeneration=0;
 let calibrated=null, lastCameraSend=0, blinkClosed=false, blinkCount=0, totalBlinks=0, lastLandmarks=null, cameraBusy=false;
@@ -547,7 +550,7 @@ $('category').onfocus=()=>{liveClassificationTarget={...state.live};};
 $('category').onchange=safe(async()=>{const target=liveClassificationTarget||state.live;await api('classify',{scope:'window',app:target.app,title:target.window_title,category:$('category').value});liveClassificationTarget=null;await refresh();});
 $('startup').onchange=safe(async()=>{try{await api('startup',{enabled:$('startup').checked});}catch(e){$('startup').checked=!$('startup').checked;throw e;}});
 $('pin').onclick=safe(async()=>{pinned=!pinned;await api(pinned?'pin':'unpin');$('pin').textContent=pinned?'Fixado':'Fixar';$('pin').setAttribute('aria-pressed',pinned);});
-$('web').onclick=()=>window.open(location.origin,'_blank','noopener');
+$('web').onclick=()=>window.open(location.origin + '/?panel=1','_blank','noopener');
 for(const id of ['minimize','tray'])$(id).onclick=()=>setWidgetMode(true);
 let goalNotified=null, downwardGazeSince=0, lockedTaskApp=null;
 let lastKeysCount=null, lastPointerCount=null, lastMousePosKey=null;
@@ -574,6 +577,7 @@ if($('dismissSmartphoneAlert'))$('dismissSmartphoneAlert').onclick=()=>{if($('sm
 async function refresh(){
  const r=await fetch('/api/state');if(!r.ok)throw Error('Monitor local indisponível');state=await r.json();token=state.token;
  $('timer').textContent=clock(state.elapsed);const active=!!state.active;
+ window.__compasso3d?.setFocusState?.(active?(state.paused?'paused':'focus'):'idle');
  if($('autoStatusHeadline')){
   const isHobby=typeof auto!=='undefined'&&auto.kind==='hobby';
   $('autoStatusHeadline').textContent=!active?'Aguardando início do monitoramento':state.paused?'Monitoramento pausado':isHobby?'Hobby reconhecido · alertas silenciados':'Monitorando em segundo plano';
@@ -606,6 +610,7 @@ async function refresh(){
  updatePhoneGuardUi();
  if(active && goal>0 && state.elapsed>=goal*60 && goalNotified!==state.active.id){goalNotified=state.active.id;await api('finish');if(!cameraManual)stopCamera();await refresh();notify(`Bloco de ${goal} min concluído! Sessão encerrada e salva automaticamente.`);return;}
  $('window').textContent=state.live.window_title||state.live.app;$('window').title=`${state.live.app} · ${state.live.window_title||'Sem título'} · ID ${state.live.window_id||'indisponível'}`;
+ if($('startupLabel')&&state.os_label)$('startupLabel').textContent=`Iniciar com o ${state.os_label}`;
  if(document.activeElement!==$('category'))$('category').value=state.category;$('startup').checked=state.startup;
  $('input').textContent=state.live.hooks?(active?`${state.report.keys} teclas · ${state.report.clicks} cliques`:'Pronto'):'Indisponível';
  $('input').title=`${state.report.scroll} eventos de rolagem · ${Math.round(state.report.mouse_distance||0)} px de deslocamento (dia)`;
@@ -618,6 +623,7 @@ async function refresh(){
  window.renderStartupPrompt?.();
  updateWin7ClockGadget();
  updateCognitiveTwinMentor();
+ window.__refreshCompassoPedagogy?.();
 }
 async function loadReport(){const r=await fetch('/api/report?day='+encodeURIComponent($('reportDay').value));report=await r.json();if(!r.ok)throw Error(report.error);renderReport();}
 $('reportDay').onchange=safe(loadReport);
@@ -642,8 +648,8 @@ function renderReport(){
  const signalBar=(name,good,coverage)=>`<div class="activity"><span>${name}</span><div class="bar">${categorySegments({focus:good,distraction:Math.max(0,coverage-good),neutral:Math.max(0,r.total-coverage)},r.total)}</div><span>${duration(coverage)} válidos</span></div>`;
  $('activityBars').innerHTML=`<div class="activity"><span>Aplicativos</span><div class="bar">${categorySegments(r.categories,r.total)}</div><span>${duration(r.total)}</span></div>`+signalBar('Olhar / íris',r.gaze_directions?.center||0,r.gaze_coverage||0)+signalBar('Cabeça',r.centered,r.face)+signalBar('Postura / tronco',r.posture,r.pose_coverage||0)+`<p class="tiny muted">Visão: verde = centro / alinhamento; vermelho = desvio estimado; lilás = sem medida válida. Os sinais de olhar e cabeça são calculados separadamente.</p>`;
  $('reportStats').innerHTML=`<div><b>${r.window_switches||0}</b><small>Trocas de janela / título</small></div><div><b>${r.moves||0}</b><small>Movimentos do mouse</small></div><div><b>${Math.round(r.mouse_distance||0)} px</b><small>Deslocamento do mouse</small></div><div><b>${r.switches}</b><small>Trocas de aplicativo</small></div><div><b>${pct(r.gaze_coverage||0,r.total)}%</b><small>Cobertura do olhar</small></div><div><b>${pct(r.pose_coverage||0,r.total)}%</b><small>Cobertura de postura</small></div>`;
- const rows=[['Janela / categoria',b=>colors[b.category]],['Olhar ao centro',b=>b.gaze?'#37d0a0':b.gaze_valid?'#f56978':null],['Cabeça ao centro',b=>b.centered?'#00d1e7':null],['Tronco / postura',b=>b.posture?'#a37be4':b.pose_valid?'#f56978':null],['Movimento do mouse',b=>b.mouse?'#f5bb64':null],['Teclado / mouse',b=>b.input?'#f5bb64':null]];
- $('timeline').innerHTML=rows.map(([name,color])=>`<div class="timeline-row"><span>${name}</span><div class="cells">${r.timeline.map(b=>`<i style="background:${color(b)||'#231b35'}" title="${esc(b.ts)} · ${esc(b.app)} · ${esc(b.window||'sem título')}"></i>`).join('')}</div></div>`).join('');
+ const rows=[['Janela / categoria',b=>colors[b.category]],['Olhar ao centro',b=>b.gaze?'#8fd1b5':b.gaze_valid?'#eb8b92':null],['Cabeça ao centro',b=>b.centered?'#9bb8e8':null],['Tronco / postura',b=>b.posture?'#efd9b8':b.pose_valid?'#eb8b92':null],['Movimento do mouse',b=>b.mouse?'#e2c196':null],['Teclado / mouse',b=>b.input?'#e2c196':null]];
+ $('timeline').innerHTML=rows.map(([name,color])=>`<div class="timeline-row"><span>${name}</span><div class="cells">${r.timeline.map(b=>`<i style="background:${color(b)||'rgba(14,24,23,0.72)'}" title="${esc(b.ts)} · ${esc(b.app)} · ${esc(b.window||'sem título')}"></i>`).join('')}</div></div>`).join('');
  $('sessions').innerHTML=r.sessions.length?r.sessions.map(s=>`<div class="session"><span><b>${esc(s.project)}</b><br><small>${new Date(s.started).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})} · ${s.status==='completed'?'Concluída':s.status==='interrupted'?'Interrompida':'Em andamento'}</small></span><span>${duration(s.seconds)} / ${s.goal?s.goal+' min':'contínuo'}</span></div>`).join(''):'<p class="empty">Nenhuma sessão neste dia.</p>';
  renderInsights();
 }
@@ -686,8 +692,8 @@ function computePredictiveMetrics(r){
 
  const fatigueLevel=fatigue<35?'Baixa':fatigue<65?'Moderada':'Elevada';
  const dispersionLevel=dispersion<35?'Estável':dispersion<65?'Alerta':'Alta';
- const fatigueColor=fatigue<35?'var(--focus)':fatigue<65?'#ffb84d':'var(--distraction)';
- const dispersionColor=dispersion<35?'var(--focus)':dispersion<65?'#ffb84d':'var(--distraction)';
+ const fatigueColor=fatigue<35?'var(--focus)':fatigue<65?'#e2c196':'var(--distraction)';
+ const dispersionColor=dispersion<35?'var(--focus)':dispersion<65?'#e2c196':'var(--distraction)';
  const fatigueDesc=fatigue<35?'Ritmo estável':fatigue<65?'Desaceleração motora':'Recomenda-se pausar';
  const dispersionDesc=dispersion<35?`${switches} trocas de janela`:dispersion<65?`${switchRate.toFixed(1)} trocas/min`:`Feche abas secundárias`;
 
@@ -724,7 +730,7 @@ function renderInsights(){
  $('analysisFacts').innerHTML=`<div>• Foco / leitura: <span class="focus">${duration(r.categories.focus+r.categories.study)}</span></div><div>• Distração: <span class="distraction">${pct(r.categories.distraction,r.total)}%</span></div><div>• Cobertura visual: ${a.coverage}%</div><div>• Ciclo aprendido: ~${suggested} min</div>`;
  $('bottlenecks').innerHTML=a.reasons.map(t=>`<div>${esc(t)}</div>`).join('');
  $('plan').innerHTML=a.plan.map(t=>`<li>${esc(t)}</li>`).join('');
- $('applyBlock').textContent=`Aplicar ritmo aprendido (${suggested} min)`;
+ $('applyBlock').textContent=`Aplicar ritmo (${suggested} min)`;
  if($('predFatigueVal')){
   $('predFatigueVal').textContent=pred.fatigue!==null?`${pred.fatigue}%`:'0%';
   $('predFatigueVal').style.color=pred.fatigueColor;
@@ -748,7 +754,9 @@ function renderInsights(){
   $('predBreakRecommendation').textContent=pred.breakTime;
   $('predictiveStatus').textContent=pred.fatigue!==null?'Leitura ativa':'Aguardando sessão';
  }
+ window.CompassoPedagogy?.render?.(report, state, typeof autoProfile !== 'undefined' ? autoProfile : null, window.compassoVision);
 }
+window.__refreshCompassoPedagogy = () => window.CompassoPedagogy?.render?.(report || state?.report, state, typeof autoProfile !== 'undefined' ? autoProfile : null, window.compassoVision);
 $('applyBlock').onclick=()=>{if(state?.active)return notify(`Ritmo aprendido pela IA está em ~${suggested} min no monitoramento contínuo atual.`);window.setCompassoGoal?.(suggested);setTab('focus');notify(`Ciclo de referência ajustado para ~${suggested} minutos com base no seu uso.`);};
 function download(name,body,type){const url=URL.createObjectURL(new Blob([body],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
 $('export').onclick=safe(async()=>{const r=await fetch('/api/backup');if(!r.ok)throw Error('Falha ao exportar backup');download('compasso-backup.json',JSON.stringify(await r.json(),null,2),'application/json');});
@@ -771,6 +779,7 @@ function pdf(analysisOnly=false){
   text(`Postura com ombros/quadris visiveis: ${duration(r.pose_coverage||0)} | Alinhamento estimado: ${duration(r.posture)}`);
   text('Sessoes',14);r.sessions.forEach(s=>text(`${s.project}: ${duration(s.seconds)} / meta ${s.goal} min - ${s.status}`));}
  text('Analise local explicavel',14);text(`Indice de foco: ${a.index??'dados insuficientes'}. Formula: foco + leitura / tempo registrado.`);a.reasons.forEach(t=>text(t));text('Proximo bloco',14);a.plan.forEach(t=>text(t));
+ const pedLines=window.CompassoPedagogy?.pdfLines?.(r,state,typeof autoProfile!=='undefined'?autoProfile:null,window.compassoVision)||[];if(pedLines.length){text('Diagnostico pedagogico & gatilhos multimodais',14);pedLines.forEach(line=>text(line));}
  const contextual=window.contextPdfLines?.()||[];if(contextual.length){text('Revisao das capturas com IA',14);contextual.forEach(line=>text(line));}
  text('Estimativas de orientacao facial nao comprovam atencao ou fadiga. Sem gravacao de video.');doc.save(`compasso-${analysisOnly?'analise':'relatorio'}-${r.day}.pdf`);
 }
@@ -789,8 +798,8 @@ function stopCamera(){
 function friendlyCameraError(e){
  const name=e?.name||'', msg=String(e?.message||e||'');
  if(/mediaDevices/i.test(msg))return 'Câmera indisponível neste endereço; abra pelo Compasso local (127.0.0.1).';
- if(name==='NotReadableError'||name==='TrackStartError')return 'Webcam em uso por outro app ou outra aba no Windows. Feche a outra janela e tente de novo.';
- if(name==='NotAllowedError'||name==='PermissionDeniedError')return 'Permissão da câmera bloqueada no Windows ou no navegador. Libere o acesso e tente novamente.';
+ if(name==='NotReadableError'||name==='TrackStartError')return 'Webcam em uso por outro app ou outra aba. Feche a outra janela e tente de novo.';
+ if(name==='NotAllowedError'||name==='PermissionDeniedError')return 'Permissão da câmera bloqueada no sistema ou no navegador. Libere o acesso e tente novamente.';
  if(name==='NotFoundError'||name==='DevicesNotFoundError')return 'Nenhuma webcam encontrada neste computador.';
  if(/webgl/i.test(msg))return 'WebGL indisponível para o MediaPipe no navegador. Verifique a aceleração gráfica.';
  return msg||'Erro desconhecido na câmera local.';
@@ -1208,7 +1217,7 @@ const KIND_RULES = [
  ['hobby', /steam|epic games|riot|league of legends|valorant|minecraft|roblox|fortnite|cs2|counter-strike|dota|elden ring|hollow knight|overwatch|apex|genshin|eafc|fifa|gta|spotify|netflix|prime video|disney\+|max|twitch|crunchyroll|deezer|jogo|game/i],
  ['distraction', /tiktok|reels|facebook|twitter|x\.com|shorts|9gag|kwai/i],
  ['comm', /whatsapp|telegram|discord|teams|slack|outlook|gmail|instagram|messenger|zoom/i],
- ['study', /code|visual studio|pycharm|intellij|eclipse|android studio|terminal|powershell|cmd\.exe|notion|obsidian|word|excel|powerpoint|docs|sheets|slides|acrobat|pdf|moodle|sigaa|classroom|overleaf|jupyter|colab|figma|github|stack ?overflow|anki/i]
+ ['study', /code|visual studio|xcode|pycharm|intellij|eclipse|android studio|terminal|iterm|warp|powershell|cmd\.exe|notion|obsidian|word|excel|powerpoint|pages|numbers|keynote|preview|pré-visualização|notes|notas|docs|sheets|slides|acrobat|pdf|moodle|sigaa|classroom|overleaf|jupyter|colab|figma|github|stack ?overflow|anki/i]
 ];
 function hobbySubtype(live) {
  const text = `${live?.app || ''} ${live?.window_title || ''}`;
@@ -1488,7 +1497,7 @@ function evaluateInterventions(now, idleSec) {
    lesson: hasTodayData
     ? coaching.lesson
     : 'Você não precisa selecionar Pomodoro ou modelos de estudo: estou observando seus aplicativos, fluidez de digitação e postura em segundo plano.',
-   narrative: hasTodayData
+   narrative: hasTodayData && topApps().length
     ? `${greet}, ${user}. Retomei o aprendizado contínuo. Hoje seu uso principal foi em ${appsSentence()}. ${coaching.lesson}`
     : `${greet}, ${user}. ${firstToday ? 'Iniciei com o Windows e já estou aprendendo sua rotina.' : 'Estou de volta observando seu uso do PC.'} ${peak !== null ? `Pelos seus dados, seu pico de foco costuma ser às ${peak}h.` : 'Use o computador normalmente — conforme eu aprender seu ritmo, vou ajustando suas dicas.'}`,
    evidence: 'Ação silenciosa: sensores e aprendizado contínuo iniciados em Widget sem pop-up.',
@@ -1727,7 +1736,7 @@ function renderAutopilot(now) {
  $('twinTriggerSub').textContent = gain !== null
   ? `Lazer ${Math.round(s.hobby * 100)}% · Distração ${Math.round(s.distraction * 100)}% · Pausas elevam fluidez em ${gain > 0 ? '+' : ''}${gain}%`
   : `Estudo ${Math.round(s.study * 100)}% · Lazer ${Math.round(s.hobby * 100)}% · Mensagens ${Math.round(s.comm * 100)}% · Distração ${Math.round(s.distraction * 100)}%`;
- const color = p.risk >= 70 ? '#ef4444' : p.risk >= 45 ? '#fb923c' : '#10b981';
+ const color = p.risk >= 70 ? '#eb8b92' : p.risk >= 45 ? '#e2c196' : '#8fd1b5';
  $('twinPredictionRisk').textContent = `Risco ${p.risk}%`;
  $('twinPredictionRisk').style.color = color;
  $('twinPredictionBar').style.width = `${p.risk}%`;
@@ -1768,7 +1777,7 @@ function renderAutopilot(now) {
   $('jarvisFeed').innerHTML = auto.feed.map(f => `<li><time>${f.t.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</time><span>${esc(f.text)}</span></li>`).join('');
  }
  if ($('gadgetAiNow') && $('gadgetAiTip')) {
-  const isSelfOrLocked = !app || app === '—' || /^(msedge|chrome|brave|compasso|windows \/ protegido)$/i.test(app) || /compasso/i.test(state?.live?.window_title || '');
+  const isSelfOrLocked = !app || app === '—' || /^(msedge|chrome|brave|safari|arc|google chrome|brave browser|microsoft edge|compasso|windows \/ protegido)$/i.test(app) || /compasso/i.test(state?.live?.window_title || '');
   if (auto.kind === 'hobby') {
    const isGame = hobbySubtype(state?.live) === 'game';
    $('gadgetAiNow').textContent = isGame ? `Bom jogo · ${app}` : `Pausa em ${app}`;

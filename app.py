@@ -1,0 +1,1039 @@
+"""Compasso: local cross-platform focus companion (Windows, macOS, Linux).
+Python standard library only — zero external pip dependencies required.
+"""
+import argparse
+import ctypes as C
+from contextlib import closing
+import datetime as D
+import hashlib
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+import json
+import math
+import mimetypes
+import os
+from pathlib import Path
+import secrets
+import sqlite3
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+
+from context_tools import ContextManager
+from platform_runtime import (
+    INPUT_COUNTERS,
+    MacOSMonitor,
+    NullMonitor,
+    WindowsMonitor,
+    get_data_root,
+    get_os_label,
+    get_platform_id,
+    launch_protected_browser,
+    open_app_window,
+    open_folder,
+    resolve_web_root,
+    set_startup as _platform_set_startup,
+    startup_enabled as _platform_startup_enabled,
+)
+
+if os.name == 'nt':
+    from ctypes import wintypes as W
+else:
+    W = None
+
+FROZEN = bool(getattr(sys, 'frozen', False))
+ASSETS = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent))
+ROOT = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent
+DATA_ROOT = get_data_root(ROOT, FROZEN)
+WEB_ROOT = resolve_web_root(ASSETS, ROOT)
+EXTENSION_ROOT = ROOT / 'extension' if (ROOT / 'extension').is_dir() else ASSETS / 'extension'
+PORT = int(os.environ.get('COMPASSO_PORT', '8765'))
+CATEGORIES = {'focus', 'study', 'neutral', 'distraction'}
+SAMPLE_EXTENSIONS = {
+    'moves': 'INTEGER', 'mouse_distance': 'REAL', 'mouse_x': 'INTEGER', 'mouse_y': 'INTEGER',
+    'window_id': 'TEXT', 'window_title': 'TEXT', 'window_key': 'TEXT',
+    'gaze_direction': 'TEXT', 'gaze_x': 'REAL', 'gaze_y': 'REAL',
+    'head_yaw': 'REAL', 'head_pitch': 'REAL', 'head_roll': 'REAL',
+    'pose_points': 'INTEGER', 'shoulder_tilt': 'REAL', 'trunk_lean': 'REAL', 'hip_tilt': 'REAL',
+    'elbow_left': 'REAL', 'elbow_right': 'REAL', 'knee_left': 'REAL', 'knee_right': 'REAL',
+    'object_detected': 'INTEGER', 'object_label': 'TEXT',
+}
+DIST_TITLES = (
+    'youtube', 'netflix', 'twitch', 'instagram', 'tiktok', 'whatsapp',
+    'discord', 'twitter', 'x.com', 'facebook', 'reddit', 'shorts', 'reels',
+)
+WORK_APPS = {
+    # Windows & cross-platform IDEs/editors/productivity
+    'code', 'visual studio code', 'devenv', 'pycharm64', 'pycharm', 'idea64', 'intellij idea',
+    'webstorm64', 'webstorm', 'studio64', 'android studio', 'cursor', 'windsurf', 'antigravity',
+    'winword', 'microsoft word', 'excel', 'microsoft excel', 'powerpnt', 'microsoft powerpoint',
+    'acad', 'blender', 'obsidian', 'notion', 'anki', 'acrobat', 'foxitreader', 'figma',
+    # macOS native developer & academic apps
+    'xcode', 'terminal', 'iterm2', 'warp', 'kitty', 'alacritty', 'zed', 'sublime text',
+    'pages', 'numbers', 'keynote', 'preview', 'pré-visualização', 'notes', 'notas',
+    'freeform', 'books', 'livros', 'goodnotes',
+}
+
+
+def infer_behavioral_role(app, title, explicit):
+    if explicit in ('focus', 'study'):
+        return 'work'
+    if explicit == 'distraction':
+        return 'distraction'
+    low_title = (title or '').lower()
+    low_app = (app or '').lower()
+    if any(k in low_title for k in DIST_TITLES) or low_app in ('spotify', 'discord', 'steam', 'tv', 'music', 'música'):
+        return 'distraction'
+    if low_app in WORK_APPS or any(k in low_title for k in (
+        'visual studio', 'vscode', '.py', '.js', '.ts', '.html', '.css', '.swift',
+        'github', 'stackoverflow', 'docs', 'pdf', 'aula', 'estudo', 'projeto',
+        'relatorio', 'relatório', 'artigo', 'livro', 'overleaf', 'jupyter',
+    )):
+        return 'work'
+    return 'neutral'
+
+
+def window_key(app, title):
+    return hashlib.sha256((app + '\0' + title).encode('utf-8')).hexdigest()
+
+
+def number(data, key, low=-180, high=180):
+    value = data.get(key)
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        raise ValueError('Medida inválida: ' + key)
+    value = float(value)
+    if not math.isfinite(value) or not low <= value <= high:
+        raise ValueError('Medida fora do intervalo: ' + key)
+    return value
+
+
+def create_monitor():
+    if os.name == 'nt':
+        return WindowsMonitor()
+    if sys.platform == 'darwin':
+        return MacOSMonitor()
+    return NullMonitor()
+
+
+class Store:
+    def __init__(self, path):
+        self.lock = threading.RLock()
+        existed = str(path) != ':memory:' and Path(path).is_file() and Path(path).stat().st_size > 0
+        self.db = sqlite3.connect(path, check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript('''
+            PRAGMA journal_mode=WAL;
+            CREATE TABLE IF NOT EXISTS sessions(id INTEGER PRIMARY KEY, started TEXT, ended TEXT,
+              project TEXT, goal INTEGER, status TEXT);
+            CREATE TABLE IF NOT EXISTS samples(id INTEGER PRIMARY KEY, session_id INTEGER, ts TEXT,
+              seconds REAL, app TEXT, idle REAL, keys INTEGER, clicks INTEGER, scroll INTEGER,
+              face INTEGER, centered INTEGER, posture INTEGER, blinks INTEGER);
+            CREATE TABLE IF NOT EXISTS categories(app TEXT PRIMARY KEY, category TEXT);
+            CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
+            CREATE TABLE IF NOT EXISTS window_categories(window_key TEXT PRIMARY KEY, category TEXT);
+        ''')
+        columns = {r[1] for r in self.db.execute('PRAGMA table_info(samples)')}
+        missing = {name: kind for name, kind in SAMPLE_EXTENSIONS.items() if name not in columns}
+        session_columns = {r[1] for r in self.db.execute('PRAGMA table_info(sessions)')}
+        session_missing = {name: kind for name, kind in {'objective': 'TEXT', 'options': 'TEXT'}.items() if name not in session_columns}
+        if missing or session_missing:
+            if existed:
+                backup_path = str(path) + ('.before-v3.1-' if missing else '.before-v4-') + str(time.time_ns()) + '.bak'
+                with closing(sqlite3.connect(backup_path)) as backup:
+                    self.db.backup(backup)
+            with self.db:
+                for name, kind in missing.items():
+                    self.db.execute(f'ALTER TABLE samples ADD COLUMN {name} {kind}')
+                for name, kind in session_missing.items():
+                    self.db.execute(f'ALTER TABLE sessions ADD COLUMN {name} {kind}')
+                self.db.execute('PRAGMA user_version=3')
+        self.db.execute("UPDATE sessions SET status='interrupted', ended=? WHERE ended IS NULL", (self.now(),))
+        self.db.commit()
+        self.active = None
+        self.paused = False
+        self.camera = {}
+        self.token = secrets.token_urlsafe(32)
+        self.monitor = create_monitor()
+        self.live = self.monitor.snapshot()
+        self.previous = self.live.copy()
+        self.last = time.monotonic()
+        self.report_cache = None
+        self.streak = dict(role='neutral', app='', title='', seconds=0.0, last_work_app='', last_work_title='', last_work_seconds=0.0, object_seconds=0.0)
+        self.coaching = None
+        self.coaching_cooldown = 0.0
+        self.flow_cooldown = 0.0
+        self.context = ContextManager(self, ROOT, Path(path).resolve().parent)
+
+    @staticmethod
+    def now():
+        return D.datetime.now().astimezone().isoformat(timespec='seconds')
+
+    def tick(self):
+        with self.lock:
+            now = time.monotonic()
+            delta = now - self.last
+            self.last = now
+            self.live = self.monitor.snapshot()
+            counts = {k: max(0, self.live.get(k, 0) - self.previous.get(k, 0)) for k in INPUT_COUNTERS}
+            self.previous = self.live.copy()
+            if not self.active or self.paused or delta > 3:
+                return
+            cam = self.camera if now - self.camera.get('received', 0) < 4 else {}
+            sample = dict(
+                session_id=self.active, ts=self.now(), seconds=delta, app=self.live['app'],
+                idle=self.live['idle'], **counts, **{k: cam.get(k) for k in ('face', 'centered', 'posture')},
+                blinks=cam.get('blinks', 0), mouse_x=self.live.get('mouse_x'), mouse_y=self.live.get('mouse_y'),
+                window_id=self.live.get('window_id', ''), window_title=self.live.get('window_title', ''),
+                window_key=window_key(self.live['app'], self.live.get('window_title', '')),
+            )
+            sample.update({k: cam.get(k) for k in SAMPLE_EXTENSIONS if k not in sample})
+            self.db.execute(f'INSERT INTO samples({",".join(sample)}) VALUES({",".join("?" for _ in sample)})', tuple(sample.values()))
+            self.camera['blinks'] = 0
+            self.db.commit()
+            self._update_coaching(now, delta, sample, cam)
+
+    def _update_coaching(self, now, delta, sample, cam):
+        cat = self.live_category()
+        role = infer_behavioral_role(sample['app'], sample['window_title'], cat)
+        st = self.streak
+        if cam.get('object_detected'):
+            st['object_seconds'] += delta
+        else:
+            st['object_seconds'] = max(0.0, st['object_seconds'] - delta * 0.5)
+        if role == st['role'] and sample['app'] == st['app']:
+            st['seconds'] += delta
+            if sample['window_title']:
+                st['title'] = sample['window_title']
+        else:
+            if st['role'] == 'work' and st['seconds'] >= 10:
+                st['last_work_app'] = st['app']
+                st['last_work_title'] = st['title'] or st['app']
+                st['last_work_seconds'] = st['seconds']
+            st['role'] = role
+            st['app'] = sample['app']
+            st['title'] = sample['window_title'] or sample['app']
+            st['seconds'] = delta
+        if role == 'distraction' and st['seconds'] >= 90 and now - self.coaching_cooldown > 180:
+            origin = st['last_work_title'] or st['last_work_app'] or 'seu projeto'
+            work_min = max(1, round(st['last_work_seconds'] / 60)) if st['last_work_seconds'] else 5
+            self.coaching_cooldown = now
+            self.coaching = dict(
+                id=int(time.time()), kind='support',
+                title='Precisa de ajuda para dar andamento ao seu projeto?',
+                message=f'Notamos que você esteve em "{origin}" por cerca de {work_min} min e migrou para "{st["title"]}". Essa atividade gerou algum bloqueio ou desconforto? Podemos dividir em uma etapa menor de 10 minutos para destravar.',
+                from_context=origin, to_context=st['title'], seconds=round(st['seconds']),
+            )
+        elif st['object_seconds'] >= 20 and now - self.coaching_cooldown > 180:
+            self.coaching_cooldown = now
+            st['object_seconds'] = 0.0
+            label = cam.get('object_label') or 'celular'
+            self.coaching = dict(
+                id=int(time.time()), kind='object_alert',
+                title='Objeto de distração detectado na câmera',
+                message=f'A visão local identificou uso contínuo de {label} durante o bloco de foco. Precisa de uma pausa curta ou quer retomar seu objetivo?',
+                from_context=st['last_work_title'] or 'Sessão ativa',
+                to_context=f'Objeto ({label})', seconds=20,
+            )
+        elif role == 'work' and st['seconds'] >= 300 and now - self.flow_cooldown > 600:
+            self.flow_cooldown = now
+            mins = max(5, round(st['seconds'] / 60))
+            self.coaching = dict(
+                id=int(time.time()), kind='praise',
+                title='Excelente foco e domínio da atividade!',
+                message=f'Parabéns! Você manteve {mins} minutos de foco contínuo e consistente em "{st["title"]}", demonstrando ótimo ritmo e habilidade.',
+                from_context=st['title'], to_context='', seconds=round(st['seconds']),
+            )
+
+    def category(self, app):
+        row = self.db.execute('SELECT category FROM categories WHERE app=?', (app,)).fetchone()
+        return row[0] if row else 'neutral'
+
+    def live_category(self):
+        key = window_key(self.live['app'], self.live.get('window_title', ''))
+        row = self.db.execute('SELECT category FROM window_categories WHERE window_key=?', (key,)).fetchone()
+        return row[0] if row else self.category(self.live['app'])
+
+    def report(self, day=None, session_id=None):
+        day = day or D.date.today().isoformat()
+        try:
+            D.date.fromisoformat(day)
+        except ValueError:
+            raise ValueError('Data inválida')
+        query = 'SELECT * FROM samples WHERE substr(ts,1,10)=?'
+        params = [day]
+        if session_id is not None:
+            query += ' AND session_id=?'
+            params.append(session_id)
+        rows = [dict(r) for r in self.db.execute(query + ' ORDER BY id', params)]
+        category_map = dict(self.db.execute('SELECT app,category FROM categories'))
+        window_category_map = dict(self.db.execute('SELECT window_key,category FROM window_categories'))
+        apps, cats = {}, {k: 0 for k in CATEGORIES}
+        windows = {}
+        gaze_directions = {k: 0 for k in ('center', 'left', 'right', 'up', 'down')}
+        gaze_coverage = pose_coverage = head_coverage = mouse_distance = object_seconds = 0
+        moves = window_switches = blinks = object_events = 0
+        vision_distraction_sec = gaze_away_during_work_sec = posture_drop_during_work_sec = low_input_gaze_away_sec = 0.0
+        objects_breakdown = {}
+        total = face = centered = posture = switches = keys = clicks = scroll = idle = 0
+        prev = None
+        segments = []
+        prev_obj = False
+        for r in rows:
+            sec = r['seconds']
+            category = window_category_map.get(r['window_key'], category_map.get(r['app'], 'neutral'))
+            r['category'] = category
+            role = infer_behavioral_role(r['app'], r.get('window_title', ''), category)
+            r['role'] = role
+            total += sec
+            cats[category] += sec
+            if r.get('object_detected') == 1:
+                object_seconds += sec
+                lbl = r.get('object_label') or 'celular'
+                objects_breakdown[lbl] = objects_breakdown.get(lbl, 0) + sec
+                if not prev_obj:
+                    object_events += 1
+                prev_obj = True
+            else:
+                prev_obj = False
+            ctx_label = r.get('window_title') or r['app']
+            if segments and segments[-1]['session_id'] == r['session_id'] and segments[-1]['role'] == role and segments[-1]['app'] == r['app']:
+                segments[-1]['seconds'] += sec
+                if r.get('window_title') and not segments[-1]['title']:
+                    segments[-1]['title'] = r['window_title']
+            else:
+                segments.append(dict(session_id=r['session_id'], role=role, category=category, app=r['app'], title=ctx_label, seconds=sec, ts=r['ts']))
+            app = apps.setdefault(r['app'], dict(app=r['app'], seconds=0, category=category, categories={k: 0 for k in CATEGORIES}))
+            app['seconds'] += sec
+            app['categories'][category] += sec
+            if app['category'] != category:
+                app['category'] = 'mixed'
+            if r['window_id']:
+                context = (r['window_id'], r['window_title'])
+                window = windows.setdefault(context, dict(id=r['window_id'], key=r['window_key'], app=r['app'], title=r['window_title'], seconds=0, category=category))
+                window['seconds'] += sec
+            if prev and prev['session_id'] == r['session_id']:
+                gap = (D.datetime.fromisoformat(r['ts']) - D.datetime.fromisoformat(prev['ts'])).total_seconds()
+                if gap <= 3:
+                    if prev['app'] != r['app']:
+                        switches += 1
+                    if prev['window_id'] and r['window_id'] and (prev['window_id'], prev['window_title']) != (r['window_id'], r['window_title']):
+                        window_switches += 1
+            prev = r
+            if r['face'] == 1:
+                face += sec
+                centered += sec if r['centered'] == 1 else 0
+            posture += sec if r['posture'] == 1 and r['trunk_lean'] is not None else 0
+            idle += sec if r['idle'] >= 60 else 0
+            keys += r['keys']
+            clicks += r['clicks']
+            scroll += r['scroll']
+            moves += r['moves'] or 0
+            mouse_distance += r['mouse_distance'] or 0
+            blinks += r['blinks'] or 0
+            if r['gaze_direction'] in gaze_directions:
+                gaze_directions[r['gaze_direction']] += sec
+                gaze_coverage += sec
+                if r['gaze_direction'] != 'center':
+                    if role == 'work':
+                        gaze_away_during_work_sec += sec
+                        if (r['keys'] or 0) == 0 and (r['clicks'] or 0) == 0:
+                            low_input_gaze_away_sec += sec
+                    elif role == 'distraction':
+                        vision_distraction_sec += sec
+            if r['posture'] is not None and r['trunk_lean'] is not None:
+                pose_coverage += sec
+                if r['posture'] == 0 and role == 'work':
+                    posture_drop_during_work_sec += sec
+            if r['head_yaw'] is not None:
+                head_coverage += sec
+        timeline = []
+        axis_series = []
+        width = max(1, (len(rows) + 89) // 90)
+        elapsed_acc = 0.0
+        for i in range(0, len(rows), width):
+            chunk = rows[i:i + width]
+            chunk_sec = sum(r['seconds'] for r in chunk)
+            elapsed_acc += chunk_sec
+            votes = {k: sum(r['seconds'] for r in chunk if r['category'] == k) for k in CATEGORIES}
+            cat_winner = max(votes, key=votes.get)
+            has_obj = any(r.get('object_detected') == 1 for r in chunk)
+            work_sec = sum(r['seconds'] for r in chunk if r.get('role') == 'work')
+            dist_sec = sum(r['seconds'] for r in chunk if r.get('role') == 'distraction')
+            score_pt = round(100 * work_sec / max(1e-6, chunk_sec)) if work_sec or dist_sec else (80 if cat_winner in ('focus', 'study') else 20 if cat_winner == 'distraction' else 55)
+            if has_obj:
+                score_pt = max(0, score_pt - 35)
+            timeline.append(dict(
+                category=cat_winner, camera=any(r['face'] == 1 for r in chunk),
+                centered=any(r['centered'] == 1 for r in chunk),
+                gaze=any(r['gaze_direction'] == 'center' for r in chunk),
+                gaze_valid=any(r['gaze_direction'] in gaze_directions for r in chunk),
+                posture=any(r['posture'] == 1 and r['trunk_lean'] is not None for r in chunk),
+                pose_valid=any(r['posture'] is not None and r['trunk_lean'] is not None for r in chunk),
+                object_detected=has_obj,
+                input=any(r['keys'] or r['clicks'] or r['scroll'] or r['moves'] for r in chunk),
+                mouse=any(r['moves'] for r in chunk),
+                window=chunk[0]['window_title'], app=chunk[0]['app'], ts=chunk[0]['ts'],
+            ))
+            axis_series.append(dict(
+                ts=chunk[0]['ts'], minute=round(elapsed_acc / 60, 1), score=score_pt,
+                category=cat_winner, app=chunk[0]['app'], window=chunk[0]['window_title'] or chunk[0]['app'],
+                object_detected=has_obj,
+            ))
+        escape_patterns = []
+        flow_streaks = []
+        for idx, seg in enumerate(segments):
+            if seg['role'] == 'work' and seg['seconds'] >= 120:
+                flow_streaks.append(dict(app=seg['app'], title=seg['title'] or seg['app'], seconds=round(seg['seconds']), ts=seg['ts']))
+            if seg['role'] == 'work' and 15 <= seg['seconds'] <= 900 and idx + 1 < len(segments):
+                nxt = segments[idx + 1]
+                if nxt['role'] == 'distraction' and nxt['seconds'] >= max(30, seg['seconds'] * 0.8):
+                    escape_patterns.append(dict(
+                        from_app=seg['app'], from_title=seg['title'] or seg['app'], from_seconds=round(seg['seconds']),
+                        to_app=nxt['app'], to_title=nxt['title'] or nxt['app'], to_seconds=round(nxt['seconds']),
+                        ts=nxt['ts'],
+                    ))
+        flow_streaks.sort(key=lambda x: -x['seconds'])
+        escape_patterns.sort(key=lambda x: -x['to_seconds'])
+        session_query = '''SELECT s.*, COALESCE(SUM(p.seconds),0) seconds FROM sessions s
+          LEFT JOIN samples p ON p.session_id=s.id AND substr(p.ts,1,10)=?
+          WHERE s.status!='cancelled' AND (substr(s.started,1,10)=? OR EXISTS(SELECT 1 FROM samples q WHERE q.session_id=s.id AND substr(q.ts,1,10)=?))'''
+        session_params = [day, day, day]
+        if session_id is not None:
+            session_query += ' AND s.id=?'
+            session_params.append(session_id)
+        sessions = [dict(r) for r in self.db.execute(session_query + ' GROUP BY s.id ORDER BY s.id DESC', session_params)]
+        multimodal_triggers = dict(
+            gaze_away_work_seconds=round(gaze_away_during_work_sec, 1),
+            low_input_gaze_away_seconds=round(low_input_gaze_away_sec, 1),
+            posture_drop_work_seconds=round(posture_drop_during_work_sec, 1),
+            vision_distraction_seconds=round(vision_distraction_sec, 1),
+            object_seconds=round(object_seconds, 1),
+            object_events=object_events,
+            escape_count=len(escape_patterns),
+        )
+        return dict(
+            day=day, total=total, categories=cats,
+            apps=sorted(apps.values(), key=lambda a: -a['seconds']),
+            windows=sorted(windows.values(), key=lambda a: -a['seconds']),
+            window_switches=window_switches, gaze_directions=gaze_directions,
+            gaze_coverage=gaze_coverage, pose_coverage=pose_coverage, head_coverage=head_coverage,
+            object_seconds=object_seconds, object_events=object_events, objects_breakdown=objects_breakdown,
+            escape_patterns=escape_patterns[:5], flow_streaks=flow_streaks[:5], axis_series=axis_series,
+            multimodal_triggers=multimodal_triggers,
+            moves=moves, mouse_distance=mouse_distance, blinks=blinks,
+            face=face, centered=centered, posture=posture, switches=switches,
+            keys=keys, clicks=clicks, scroll=scroll, idle=idle, timeline=timeline, sessions=sessions,
+        )
+
+    def state(self):
+        with self.lock:
+            active = dict(self.db.execute('SELECT * FROM sessions WHERE id=?', (self.active,)).fetchone()) if self.active else None
+            elapsed = self.db.execute('SELECT COALESCE(SUM(seconds),0) FROM samples WHERE session_id=?', (self.active,)).fetchone()[0]
+            today = D.date.today().isoformat()
+            now = time.monotonic()
+            if self.report_cache is None or self.report_cache[1] != today or now - self.report_cache[0] > 5:
+                self.report_cache = (now, today, self.report())
+            return dict(
+                version='4.2.0', platform=get_platform_id(), os_label=get_os_label(),
+                token=self.token, active=active, paused=self.paused, elapsed=elapsed, live=self.live,
+                category=self.live_category(), camera={k: v for k, v in self.camera.items() if k != 'received'},
+                coaching=self.coaching,
+                window_mode=_WINDOW_STATE['mode'], window_maximized=_WINDOW_STATE['maximized'], tray_notify=_WINDOW_STATE['tray_notify'],
+                startup=startup_enabled(), report=self.report_cache[2], context=self.context.status(),
+            )
+
+    def resume_maintenance(self, checkpoint):
+        with self.lock:
+            age = time.time() - float(checkpoint.get('created', 0))
+            row = self.db.execute('SELECT * FROM sessions WHERE id=?', (int(checkpoint['session_id']),)).fetchone()
+            if not row or not 0 <= age < 600 or row['started'] != checkpoint.get('started'):
+                raise ValueError('Checkpoint de atualização inválido ou expirado.')
+            self.db.execute("UPDATE sessions SET ended=NULL,status='active' WHERE id=?", (row['id'],))
+            self.db.commit()
+            self.active = row['id']
+            self.paused = bool(checkpoint.get('paused', True))
+            self.last = time.monotonic()
+            self.context.on_start(self.context.validate_options({}))
+            self.report_cache = None
+
+    def action(self, action, data):
+        with self.lock:
+            if action == 'start':
+                if self.active:
+                    raise ValueError('Já há uma sessão em andamento')
+                goal = int(data.get('goal', 50))
+                if not 0 <= goal <= 1440:
+                    raise ValueError('Escolha de 1 a 1440 minutos, ou 0 para acompanhamento contínuo.')
+                project = str(data.get('project', 'Foco Geral')).strip()[:100] or 'Foco Geral'
+                options = self.context.validate_options(data)
+                if options['guard_enabled'] and time.monotonic() - self.context.extension_seen >= 25:
+                    raise ValueError('Conecte a extensão no navegador que você usa antes de iniciar o foco protegido, ou desmarque a proteção para uma sessão sem bloqueio.')
+                objective = str(data.get('objective', '')).strip()[:1500] or project
+                cur = self.db.execute(
+                    "INSERT INTO sessions(started,project,goal,status,objective,options) VALUES(?,?,?,'active',?,?)",
+                    (self.now(), project, goal, objective, json.dumps(options)),
+                )
+                self.active, self.paused = cur.lastrowid, False
+                self.coaching = None
+                self.streak = dict(role='neutral', app='', title='', seconds=0.0, last_work_app='', last_work_title='', last_work_seconds=0.0, object_seconds=0.0)
+                self.context.on_start(options)
+                self.last = time.monotonic()
+                self.previous = self.monitor.snapshot()
+            elif action == 'pause':
+                if not self.active:
+                    raise ValueError('Inicie uma sessão')
+                self.paused = not self.paused
+                self.camera = {}
+                self.last = time.monotonic()
+            elif action == 'finish':
+                if self.active:
+                    self.db.execute("UPDATE sessions SET ended=?,status='completed' WHERE id=?", (self.now(), self.active))
+                self.active, self.paused, self.camera, self.coaching = None, False, {}, None
+            elif action == 'cancel':
+                if self.active:
+                    session_id = self.active
+                    self.context.cancel_session(session_id)
+                    self.db.execute('DELETE FROM samples WHERE session_id=?', (session_id,))
+                    self.db.execute("UPDATE sessions SET ended=?,status='cancelled',project='',objective='',options='{}' WHERE id=?", (self.now(), session_id))
+                self.active, self.paused, self.camera, self.coaching = None, False, {}, None
+                self.last = time.monotonic()
+            elif action == 'classify':
+                category = data.get('category')
+                if category not in CATEGORIES:
+                    raise ValueError('Categoria inválida')
+                app = str(data.get('app', self.live['app']))[:300]
+                if data.get('scope') == 'window':
+                    title = str(data.get('title', self.live.get('window_title', '')))[:512]
+                    self.db.execute('INSERT OR REPLACE INTO window_categories VALUES(?,?)', (window_key(app, title), category))
+                else:
+                    self.db.execute('INSERT OR REPLACE INTO categories VALUES(?,?)', (app, category))
+            elif action == 'camera':
+                if not self.active or self.paused:
+                    return {}
+                camera = {k: (None if data.get(k) is None else int(bool(data[k]))) for k in ('face', 'centered', 'posture', 'object_detected')}
+                direction = data.get('gaze_direction')
+                if direction is not None and direction not in ('center', 'left', 'right', 'up', 'down'):
+                    raise ValueError('Direção do olhar inválida')
+                obj_label = data.get('object_label')
+                if obj_label is not None and obj_label not in ('celular', 'objeto_mao'):
+                    raise ValueError('Rótulo de objeto inválido')
+                camera.update({k: number(data, k) for k in ('head_yaw', 'head_pitch', 'head_roll', 'shoulder_tilt', 'trunk_lean', 'hip_tilt', 'elbow_left', 'elbow_right', 'knee_left', 'knee_right')})
+                camera.update({k: number(data, k, -2, 2) for k in ('gaze_x', 'gaze_y')})
+                camera['pose_points'] = number(data, 'pose_points', 0, 33)
+                camera['gaze_direction'] = direction
+                camera['object_label'] = obj_label if camera.get('object_detected') else None
+                if not camera['face']:
+                    for k in ('centered', 'head_yaw', 'head_pitch', 'head_roll', 'gaze_direction', 'gaze_x', 'gaze_y'):
+                        camera[k] = None
+                elif camera['gaze_x'] is None or camera['gaze_y'] is None:
+                    camera['gaze_direction'] = None
+                camera.update(received=time.monotonic(), blinks=min(10, max(0, int(data.get('blinks', 0)))) + self.camera.get('blinks', 0))
+                self.camera = camera
+            elif action == 'camera_off':
+                self.camera = {}
+            elif action == 'coaching_dismiss':
+                self.coaching = None
+            elif action == 'coaching_step':
+                self.coaching = None
+                if self.active:
+                    new_goal = max(10, int(data.get('minutes', 15)))
+                    self.db.execute('UPDATE sessions SET goal=? WHERE id=?', (new_goal, self.active))
+            elif action == 'startup':
+                set_startup(bool(data.get('enabled')))
+            elif action == 'capture_now':
+                self.context.request_capture(delay=5)
+            elif action == 'capture_delete':
+                self.context.delete_capture(str(data.get('id', '')))
+            elif action == 'context_stop':
+                self.context.options['capture_enabled'] = False
+                self.context.options['allow_ai_upload'] = False
+                self.context.message = 'Capturas e novos envios à IA desligados. Um envio já iniciado pode terminar.'
+            elif action == 'analyze_captures':
+                self.context.request_analysis(data.get('ids'), bool(data.get('consent', False)), provider=data.get('provider', 'local'), local_model=data.get('local_model', 'gemma3:4b'))
+            else:
+                raise ValueError('Ação desconhecida')
+            self.db.commit()
+            if action in ('start', 'pause', 'finish', 'cancel', 'classify'):
+                self.report_cache = None
+            return dict(ok=True)
+
+
+def startup_enabled():
+    return _platform_startup_enabled()
+
+
+def set_startup(enabled):
+    return _platform_set_startup(enabled, ROOT, frozen=FROZEN)
+
+
+def open_window(startup=False):
+    url = f'http://127.0.0.1:{PORT}/?v=4.2.0' + ('&startup=1' if startup else '')
+    open_app_window(url, DATA_ROOT)
+
+
+def open_default_browser_extension_setup():
+    setup_url = f'http://127.0.0.1:{PORT}/?v=4.2.0&install_extension=1'
+    webbrowser.open(setup_url)
+    open_folder(EXTENSION_ROOT)
+    return {'ok': True, 'extension_path': str(EXTENSION_ROOT), 'setup_url': setup_url}
+
+
+def open_minimalist_website():
+    site_url = f'http://127.0.0.1:{PORT}/site.html?v=4.2.0'
+    webbrowser.open(site_url)
+    return {'ok': True, 'url': site_url}
+
+
+def launch_protected_browser_one_click():
+    site_url = f'http://127.0.0.1:{PORT}/site.html?v=4.2.0#protegido'
+    return launch_protected_browser(EXTENSION_ROOT, site_url)
+
+
+_WINDOW_STATE = {
+    'mode': 'normal', 'maximized': False, 'pinned': False,
+    'normal_rect': (120, 50, 960, 820), 'rgn_cache': {},
+    'tray_notify': False, 'hidden_to_tray': False,
+    'host_hwnd': 0, 'edge_hwnd': 0, 'parented_hwnd': 0,
+    'host_ready': threading.Event(), 'host_started': False, 'last_sync': None,
+}
+
+
+def _ensure_host_window():
+    if os.name != 'nt' or W is None:
+        return 0
+    if _WINDOW_STATE['host_hwnd'] and C.WinDLL('user32').IsWindow(_WINDOW_STATE['host_hwnd']):
+        return _WINDOW_STATE['host_hwnd']
+    if not _WINDOW_STATE['host_started']:
+        _WINDOW_STATE['host_started'] = True
+
+        def _pump():
+            u = C.WinDLL('user32')
+            g = C.WinDLL('gdi32')
+            k = C.WinDLL('kernel32')
+            WNDPROC = C.WINFUNCTYPE(C.c_ssize_t, W.HWND, W.UINT, W.WPARAM, W.LPARAM)
+            u.DefWindowProcW.argtypes = [W.HWND, W.UINT, W.WPARAM, W.LPARAM]
+            u.DefWindowProcW.restype = C.c_ssize_t
+
+            def wnd_proc(hwnd, msg, wparam, lparam):
+                if msg == 0x0010 or (msg == 0x0112 and (wparam & 0xFFF0) == 0xF020):
+                    _WINDOW_STATE['hidden_to_tray'] = True
+                    _WINDOW_STATE['tray_notify'] = True
+                    u.ShowWindow(hwnd, 0)
+                    return 0
+                return u.DefWindowProcW(hwnd, msg, wparam, lparam)
+
+            _WINDOW_STATE['_wnd_proc_ref'] = WNDPROC(wnd_proc)
+
+            class WNDCLASSEXW(C.Structure):
+                _fields_ = [
+                    ('cbSize', W.UINT), ('style', W.UINT), ('lpfnWndProc', WNDPROC),
+                    ('cbClsExtra', C.c_int), ('cbWndExtra', C.c_int), ('hInstance', W.HINSTANCE),
+                    ('hIcon', W.HANDLE), ('hCursor', W.HANDLE), ('hbrBackground', W.HANDLE),
+                    ('lpszMenuName', W.LPCWSTR), ('lpszClassName', W.LPCWSTR), ('hIconSm', W.HANDLE),
+                ]
+
+            hinst = k.GetModuleHandleW(None)
+            brush = g.CreateSolidBrush(0x001E0E12)
+            wc = WNDCLASSEXW(C.sizeof(WNDCLASSEXW), 0, _WINDOW_STATE['_wnd_proc_ref'], 0, 0, hinst, None, None, brush, None, 'CompassoHostWindow', None)
+            u.RegisterClassExW(C.byref(wc))
+            nx, ny, nw, nh = _WINDOW_STATE['normal_rect']
+            hwnd = u.CreateWindowExW(0x00040000, 'CompassoHostWindow', 'Compasso', 0x86000000, nx, ny, nw, nh, None, None, hinst, None)
+            try:
+                dwm = C.WinDLL('dwmapi')
+                dwm.DwmSetWindowAttribute(hwnd, 33, C.byref(C.c_int(2)), 4)
+            except Exception:
+                pass
+            _WINDOW_STATE['host_hwnd'] = int(hwnd or 0)
+            _WINDOW_STATE['host_ready'].set()
+            msg = W.MSG()
+            while u.GetMessageW(C.byref(msg), None, 0, 0) > 0:
+                u.TranslateMessage(C.byref(msg))
+                u.DispatchMessageW(C.byref(msg))
+
+        threading.Thread(target=_pump, daemon=True).start()
+    _WINDOW_STATE['host_ready'].wait(timeout=2.0)
+    return _WINDOW_STATE['host_hwnd']
+
+
+def _sync_embedded_edge(u, host_hwnd, edge_hwnd, force=False):
+    if os.name != 'nt' or W is None or not host_hwnd or not edge_hwnd or not u.IsWindow(edge_hwnd):
+        return
+    if _WINDOW_STATE.get('hidden_to_tray'):
+        return
+    if u.IsIconic(edge_hwnd) or u.IsIconic(host_hwnd):
+        _WINDOW_STATE['hidden_to_tray'] = True
+        _WINDOW_STATE['tray_notify'] = True
+        u.ShowWindow(host_hwnd, 0)
+        u.ShowWindow(edge_hwnd, 9)
+        return
+    h_rect = W.RECT()
+    if not u.GetWindowRect(host_hwnd, C.byref(h_rect)):
+        return
+    hw = max(120, h_rect.right - h_rect.left)
+    hh = max(120, h_rect.bottom - h_rect.top)
+    x1, y1 = 8, 31
+    if _WINDOW_STATE.get('parented_hwnd') != int(edge_hwnd):
+        _WINDOW_STATE['parented_hwnd'] = int(edge_hwnd)
+        u.SetWindowRgn(edge_hwnd, 0, True)
+        u.SetParent(edge_hwnd, host_hwnd)
+        u.ShowWindow(host_hwnd, 5)
+        u.SetForegroundWindow(edge_hwnd)
+        force = True
+    sig = (int(host_hwnd), int(edge_hwnd), hw, hh, _WINDOW_STATE['maximized'], _WINDOW_STATE['mode'])
+    if force or _WINDOW_STATE.get('last_sync') != sig:
+        try:
+            dwm = C.WinDLL('dwmapi')
+            corner = 1 if _WINDOW_STATE['maximized'] else 2
+            dwm.DwmSetWindowAttribute(host_hwnd, 33, C.byref(C.c_int(corner)), 4)
+        except Exception:
+            pass
+        u.SetWindowPos(edge_hwnd, W.HWND(0), -x1, -y1, hw + x1 + 8, hh + y1 + 8, 0x0014)
+        _WINDOW_STATE['last_sync'] = sig
+
+
+def sync_window_frame():
+    if os.name != 'nt' or W is None:
+        return
+    u = C.WinDLL('user32')
+    eh = _WINDOW_STATE.get('edge_hwnd') or 0
+    hh = _WINDOW_STATE.get('host_hwnd') or 0
+    if eh and not u.IsWindow(eh):
+        _WINDOW_STATE['edge_hwnd'] = 0
+        _WINDOW_STATE['parented_hwnd'] = 0
+        _WINDOW_STATE['last_sync'] = None
+        if hh and u.IsWindow(hh):
+            u.ShowWindow(hh, 0)
+        eh = 0
+    if _WINDOW_STATE.get('hidden_to_tray'):
+        return
+    if not eh:
+        callback = C.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
+
+        def visit(hwnd, _):
+            if u.IsWindowVisible(hwnd):
+                cls = C.create_unicode_buffer(256)
+                u.GetClassNameW(hwnd, cls, 256)
+                if cls.value == 'Chrome_WidgetWin_1':
+                    title = C.create_unicode_buffer(1024)
+                    u.GetWindowTextW(hwnd, title, 1024)
+                    if title.value == 'Compasso' or title.value.startswith('Compasso •'):
+                        _WINDOW_STATE['edge_hwnd'] = int(hwnd)
+            return True
+
+        u.EnumWindows(callback(visit), 0)
+        eh = _WINDOW_STATE.get('edge_hwnd') or 0
+    if eh:
+        hh = _ensure_host_window()
+        _sync_embedded_edge(u, hh, eh)
+
+
+def window_action(action, data=None):
+    if os.name != 'nt' or W is None:
+        if action == 'widget_on':
+            _WINDOW_STATE['mode'] = 'widget'
+        elif action in ('widget_off', 'restore'):
+            _WINDOW_STATE['mode'] = 'normal'
+        elif action == 'pin':
+            _WINDOW_STATE['pinned'] = True
+        elif action == 'unpin':
+            _WINDOW_STATE['pinned'] = False
+        return {'ok': True, 'mode': _WINDOW_STATE['mode'], 'maximized': _WINDOW_STATE['maximized']}
+    u = C.WinDLL('user32')
+    u.ShowWindow.argtypes = [W.HWND, C.c_int]
+    u.SetForegroundWindow.argtypes = [W.HWND]
+    u.SetWindowPos.argtypes = [W.HWND, W.HWND, C.c_int, C.c_int, C.c_int, C.c_int, W.UINT]
+    if action in ('restore', 'widget_on', 'widget_off'):
+        _WINDOW_STATE['hidden_to_tray'] = False
+    sync_window_frame()
+    hh = _WINDOW_STATE.get('host_hwnd') or 0
+    eh = _WINDOW_STATE.get('edge_hwnd') or 0
+    target = hh if (hh and eh and u.IsWindow(eh)) else 0
+    if not target:
+        if action in ('restore', 'widget_on', 'widget_off'):
+            open_window()
+        return {'ok': True, 'mode': _WINDOW_STATE['mode'], 'maximized': _WINDOW_STATE['maximized']}
+    rect = W.RECT()
+    u.GetWindowRect(target, C.byref(rect))
+    work = W.RECT()
+    u.SystemParametersInfoW(0x0030, 0, C.byref(work), 0)
+    if work.right <= work.left:
+        work.left, work.top, work.right, work.bottom = 0, 0, 1920, 1040
+    if action == 'minimize':
+        _WINDOW_STATE['hidden_to_tray'] = True
+        _WINDOW_STATE['tray_notify'] = True
+        u.ShowWindow(target, 0)
+    elif action == 'restore':
+        _WINDOW_STATE['hidden_to_tray'] = False
+        u.ShowWindow(target, 5)
+        _sync_embedded_edge(u, hh, eh, force=True)
+        u.SetForegroundWindow(eh)
+    elif action == 'maximize':
+        _WINDOW_STATE['maximized'] = not _WINDOW_STATE['maximized']
+        if _WINDOW_STATE['maximized']:
+            if _WINDOW_STATE['mode'] == 'normal':
+                _WINDOW_STATE['normal_rect'] = (rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top)
+            u.SetWindowPos(target, W.HWND(0), work.left, work.top, work.right - work.left, work.bottom - work.top, 0x0014)
+        else:
+            nx, ny, nw, nh = _WINDOW_STATE['normal_rect']
+            u.SetWindowPos(target, W.HWND(0), nx, ny, nw, nh, 0x0014)
+        _sync_embedded_edge(u, hh, eh, force=True)
+    elif action == 'widget_on':
+        _WINDOW_STATE['hidden_to_tray'] = False
+        if _WINDOW_STATE['mode'] == 'normal' and not _WINDOW_STATE['maximized'] and (rect.right - rect.left) > 400:
+            _WINDOW_STATE['normal_rect'] = (rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top)
+        _WINDOW_STATE['mode'] = 'widget'
+        _WINDOW_STATE['maximized'] = False
+        u.ShowWindow(target, 5)
+        ww, wh = 296, 376
+        wx = max(16, work.right - ww - 16)
+        wy = work.top + 16
+        u.SetWindowPos(target, W.HWND(-1), wx, wy, ww, wh, 0x0040)
+        _sync_embedded_edge(u, hh, eh, force=True)
+        u.SetForegroundWindow(eh)
+    elif action == 'widget_off':
+        _WINDOW_STATE['hidden_to_tray'] = False
+        _WINDOW_STATE['mode'] = 'normal'
+        _WINDOW_STATE['maximized'] = False
+        u.ShowWindow(target, 5)
+        nx, ny, nw, nh = _WINDOW_STATE['normal_rect']
+        z_hwnd = W.HWND(-1 if _WINDOW_STATE['pinned'] else -2)
+        u.SetWindowPos(target, z_hwnd, nx, ny, nw, nh, 0x0040)
+        _sync_embedded_edge(u, hh, eh, force=True)
+        u.SetForegroundWindow(eh)
+    elif action == 'window_move':
+        dx = int((data or {}).get('dx', 0))
+        dy = int((data or {}).get('dy', 0))
+        if (dx or dy) and not _WINDOW_STATE['maximized']:
+            nx, ny = rect.left + dx, rect.top + dy
+            u.SetWindowPos(target, W.HWND(0), nx, ny, 0, 0, 0x0015)
+            if _WINDOW_STATE['mode'] == 'normal':
+                _WINDOW_STATE['normal_rect'] = (nx, ny, rect.right - rect.left, rect.bottom - rect.top)
+    elif action in ('pin', 'unpin'):
+        _WINDOW_STATE['pinned'] = (action == 'pin')
+        u.SetWindowPos(target, W.HWND(-1 if action == 'pin' else -2), 0, 0, 0, 0, 0x13)
+    return {'ok': True, 'mode': _WINDOW_STATE['mode'], 'maximized': _WINDOW_STATE['maximized']}
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(WEB_ROOT), **kwargs)
+
+    def log_message(self, *args):
+        pass
+
+    def end_headers(self):
+        if not self.path.startswith('/api/'):
+            self.send_header('Cache-Control', 'no-cache')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        super().end_headers()
+
+    def valid_host(self):
+        return self.headers.get('Host') in (f'127.0.0.1:{PORT}', f'localhost:{PORT}')
+
+    def respond(self, data, status=200):
+        body = json.dumps(data, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_OPTIONS(self):
+        if self.valid_host() and self.path == '/api/extension/policy' and self.extension_origin():
+            self.send_response(204)
+            self.extension_headers()
+            self.end_headers()
+        else:
+            self.respond({'error': 'Origem inválida'}, 403)
+
+    def extension_origin(self):
+        import re
+        origin = self.headers.get('Origin') or 'chrome-extension://' + self.headers.get('X-Compasso-Extension', '')
+        return bool(re.fullmatch(r'chrome-extension://[a-p]{32}', origin))
+
+    def extension_headers(self):
+        origin = self.headers.get('Origin') or 'chrome-extension://' + self.headers.get('X-Compasso-Extension', '')
+        self.send_header('Access-Control-Allow-Origin', origin)
+        self.send_header('Access-Control-Allow-Methods', 'GET, OPTIONS')
+        self.send_header('Access-Control-Allow-Headers', 'X-Compasso-Extension')
+        self.send_header('Access-Control-Allow-Private-Network', 'true')
+        self.send_header('Vary', 'Origin')
+
+    def do_GET(self):
+        if not self.valid_host():
+            return self.respond({'error': 'Host inválido'}, 403)
+        if self.path == '/api/extension/policy':
+            if not self.extension_origin():
+                return self.respond({'error': 'Disponível apenas à extensão do navegador'}, 403)
+            body = json.dumps(self.server.store.context.policy()).encode()
+            self.send_response(200)
+            self.extension_headers()
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if self.path.startswith('/api/capture/'):
+            try:
+                file = self.server.store.context.image_path(self.path.removeprefix('/api/capture/'))
+                body = file.read_bytes()
+                self.send_response(200)
+                self.send_header('Content-Type', 'image/png')
+                self.send_header('Content-Length', str(len(body)))
+                self.send_header('Cache-Control', 'no-store')
+                self.end_headers()
+                self.wfile.write(body)
+            except (ValueError, OSError):
+                self.respond({'error': 'Imagem indisponível'}, 404)
+            return
+        if self.path == '/api/state':
+            return self.respond(self.server.store.state())
+        if self.path == '/api/backup':
+            with self.server.store.lock:
+                return self.respond({
+                    'format': 'compasso-backup-v1', 'exported': Store.now(),
+                    **{
+                        table: [dict(r) for r in self.server.store.db.execute('SELECT * FROM ' + table)]
+                        for table in ('sessions', 'samples', 'categories', 'window_categories', 'settings', 'captures', 'analyses')
+                    },
+                })
+        if self.path.startswith('/api/samples?'):
+            from urllib.parse import urlparse, parse_qs
+            day = parse_qs(urlparse(self.path).query).get('day', [D.date.today().isoformat()])[0]
+            try:
+                D.date.fromisoformat(day)
+                with self.server.store.lock:
+                    return self.respond([
+                        dict(r) for r in self.server.store.db.execute(
+                            'SELECT * FROM samples WHERE substr(ts,1,10)=? ORDER BY id', (day,)
+                        )
+                    ])
+            except ValueError:
+                return self.respond({'error': 'Data inválida'}, 400)
+        if self.path.startswith('/api/report'):
+            from urllib.parse import urlparse, parse_qs
+            day = parse_qs(urlparse(self.path).query).get('day', [None])[0]
+            try:
+                with self.server.store.lock:
+                    return self.respond(self.server.store.report(day))
+            except ValueError as e:
+                return self.respond({'error': str(e)}, 400)
+        return super().do_GET()
+
+    def do_POST(self):
+        origin = self.headers.get('Origin')
+        if not self.valid_host() or (origin and origin not in (f'http://127.0.0.1:{PORT}', f'http://localhost:{PORT}')):
+            return self.respond({'error': 'Origem inválida'}, 403)
+        if self.headers.get('X-Compasso-Token') != self.server.store.token:
+            return self.respond({'error': 'Token inválido'}, 403)
+        try:
+            size = int(self.headers.get('Content-Length', 0))
+            if not 0 <= size <= 32768:
+                raise ValueError('Pedido muito grande')
+            data = json.loads(self.rfile.read(size) or b'{}')
+            action = self.path.removeprefix('/api/')
+            if action in ('pin', 'unpin', 'minimize', 'restore', 'maximize', 'widget_on', 'widget_off', 'window_move'):
+                result = window_action(action, data) or {'ok': True}
+            elif action == 'tray_ack':
+                _WINDOW_STATE['tray_notify'] = False
+                result = {'ok': True}
+            elif action == 'shutdown':
+                self.server.store.action('finish', {})
+                self.respond({'ok': True})
+                threading.Thread(target=self.server.shutdown, daemon=True).start()
+                return
+            elif action == 'extension_folder':
+                open_folder(EXTENSION_ROOT)
+                result = {'ok': True, 'extension_path': str(EXTENSION_ROOT)}
+            elif action == 'open_browser_extension':
+                result = open_default_browser_extension_setup()
+            elif action == 'guard_one_click':
+                result = self.server.store.context.activate_one_click_guard()
+                if data.get('launch_browser'):
+                    result.update(launch_protected_browser_one_click())
+            elif action == 'open_web_site':
+                result = open_minimalist_website()
+            else:
+                result = self.server.store.action(action, data)
+            self.respond(result)
+        except (ValueError, TypeError, KeyError) as e:
+            self.respond({'error': str(e)}, 400)
+        except Exception as e:
+            self.respond({'error': 'Falha local: ' + str(e)}, 500)
+
+
+def _register_mime_types():
+    for mime, ext in (
+        ('application/wasm', '.wasm'),
+        ('font/woff2', '.woff2'),
+        ('image/svg+xml', '.svg'),
+        ('application/javascript', '.js'),
+        ('application/javascript', '.mjs'),
+        ('text/css', '.css'),
+    ):
+        mimetypes.add_type(mime, ext)
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Compasso — Estúdio local de foco e ritmo (Windows, macOS e Linux)')
+    parser.add_argument('--open', action='store_true', help='Abrir janela do Compasso após iniciar o servidor')
+    parser.add_argument('--no-tray', action='store_true', help='Desativar bandeja nativa (Windows)')
+    parser.add_argument('--startup', action='store_true', help='Modo inicialização automática com o sistema')
+    parser.add_argument('--no-open', action='store_true', help='Iniciar apenas o servidor HTTP local')
+    args = parser.parse_args()
+    DATA_ROOT.mkdir(parents=True, exist_ok=True)
+    _register_mime_types()
+    try:
+        server = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
+    except OSError:
+        if not args.no_open and (args.open or args.startup or FROZEN):
+            open_window(args.startup)
+        return
+    server.store = Store(os.environ.get('COMPASSO_DB', str(DATA_ROOT / 'compasso.sqlite3')))
+    checkpoint = DATA_ROOT / 'maintenance-resume.json'
+    if checkpoint.is_file():
+        try:
+            server.store.resume_maintenance(json.loads(checkpoint.read_text(encoding='utf-8')))
+        except (ValueError, KeyError, TypeError):
+            pass
+        checkpoint.unlink(missing_ok=True)
+
+    def collect():
+        while True:
+            time.sleep(1)
+            server.store.tick()
+            server.store.context.tick()
+            if os.name == 'nt' and not args.no_tray:
+                try:
+                    sync_window_frame()
+                except Exception:
+                    pass
+
+    threading.Thread(target=collect, daemon=True).start()
+    tray_script = ASSETS / 'tray.ps1' if (ASSETS / 'tray.ps1').is_file() else (ROOT / '_internal' / 'tray.ps1')
+    if os.name == 'nt' and not args.no_tray and tray_script.is_file():
+        subprocess.Popen(
+            ['powershell.exe', '-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', str(tray_script), str(PORT)],
+            creationflags=0x08000000,
+        )
+    if not args.no_open and (args.open or args.startup or FROZEN):
+        threading.Timer(0.7, lambda: open_window(args.startup)).start()
+    if sys.stdout is not None:
+        print(f'Compasso ({get_os_label()}) em http://127.0.0.1:{PORT}', flush=True)
+        print(f'Estúdio Web Alba: http://127.0.0.1:{PORT}/site.html', flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.store.action('finish', {})
+        server.server_close()
+
+
+if __name__ == '__main__':
+    main()

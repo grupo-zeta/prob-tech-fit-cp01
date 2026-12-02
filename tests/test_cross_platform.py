@@ -1,0 +1,137 @@
+import http.client
+import json
+from pathlib import Path
+import plistlib
+import sys
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+import app
+import context_tools
+import platform_runtime as pr
+
+
+class CrossPlatformTests(unittest.TestCase):
+    def test_macos_data_root_and_web_root(self):
+        with patch.object(pr.sys, 'platform', 'darwin'):
+            data_root = pr.get_data_root(ROOT, frozen=False)
+            self.assertEqual(data_root, Path.home() / 'Library' / 'Application Support' / 'Compasso')
+            self.assertEqual(pr.get_platform_id(), 'macos')
+            self.assertEqual(pr.get_os_label(), 'macOS')
+        web_root = pr.resolve_web_root(ROOT, ROOT)
+        self.assertTrue((web_root / 'index.html').is_file())
+        self.assertTrue((web_root / 'site.html').is_file())
+        self.assertTrue((web_root / 'compasso-3d.js').is_file())
+        self.assertTrue((web_root / 'fontes' / 'geist-latin-wght-normal.woff2').is_file())
+
+    def test_macos_monitor_cursor_tracking_and_snapshot(self):
+        with patch.object(pr.sys, 'platform', 'darwin'), \
+             patch.object(pr.MacOSMonitor, '_load_frameworks', lambda self: None):
+            mon = pr.MacOSMonitor(start_threads=False)
+            mon._frontmost = dict(app='Xcode', pid=4242, title='Compasso.swift', win_id=255, bounds=None)
+            mon.record_cursor_position(100, 100)
+            mon.record_cursor_position(130, 140)
+            mon.record_cursor_position(130, 140)  # duplicate ignored
+            snap = mon.snapshot()
+            self.assertEqual(snap['app'], 'Xcode')
+            self.assertEqual(snap['window_title'], 'Compasso.swift')
+            self.assertEqual(snap['window_id'], '4242:ff')
+            self.assertEqual(snap['moves'], 1)
+            self.assertAlmostEqual(snap['mouse_distance'], 50.0, places=3)
+            self.assertEqual(snap['mouse_x'], 130)
+            self.assertEqual(snap['mouse_y'], 140)
+
+    def test_macos_launch_agent_plist_lifecycle(self):
+        with tempfile.TemporaryDirectory() as td:
+            plist_file = Path(td) / 'com.grupozeta.compasso.plist'
+            with patch.object(pr.sys, 'platform', 'darwin'), \
+                 patch.object(pr, 'macos_launch_agent_path', return_value=plist_file), \
+                 patch.object(pr.subprocess, 'run') as mock_run:
+                self.assertFalse(pr.startup_enabled())
+                pr.set_startup(True, ROOT, frozen=False)
+                self.assertTrue(plist_file.is_file())
+                self.assertTrue(pr.startup_enabled())
+                loaded = plistlib.loads(plist_file.read_bytes())
+                self.assertEqual(loaded['Label'], pr.LAUNCH_AGENT_LABEL)
+                self.assertTrue(loaded['RunAtLoad'])
+                self.assertIn('--startup', loaded['ProgramArguments'])
+                pr.set_startup(False, ROOT, frozen=False)
+                self.assertFalse(plist_file.exists())
+                self.assertFalse(pr.startup_enabled())
+                self.assertGreaterEqual(mock_run.call_count, 0)
+
+    def test_macos_app_roles_and_protected_apps(self):
+        for mac_app in ('Xcode', 'Terminal', 'iTerm2', 'Pages', 'Keynote', 'Preview', 'Visual Studio Code'):
+            self.assertEqual(app.infer_behavioral_role(mac_app, '', 'neutral'), 'work', f'Expected work for {mac_app}')
+        for secret_app in ('keychain access', 'acesso às chaves', 'passwords', 'senhas', '1password', 'bitwarden'):
+            self.assertIn(secret_app, context_tools.PROTECTED_APPS)
+
+    def test_macos_capture_dispatch(self):
+        fake_png = context_tools.encode_png(2, 2, [b'\x10\x20\x30' * 2] * 2)
+        with patch.object(context_tools.sys, 'platform', 'darwin'), \
+             patch.object(context_tools, 'capture_foreground_macos', return_value=fake_png) as mock_cap:
+            out = context_tools.capture_foreground('4242:ff')
+            self.assertEqual(out, fake_png)
+            mock_cap.assert_called_once_with('4242:ff')
+
+    def test_macos_command_scripts_use_unix_lf(self):
+        for script_name in ('Iniciar-Compasso.command', 'Parar-Compasso.command'):
+            path = ROOT / script_name
+            raw = path.read_bytes()
+            self.assertTrue(raw.startswith(b'#!/bin/bash\n'), f'{script_name} must start with LF bash shebang')
+            self.assertNotIn(b'\r', raw, f'{script_name} must use LF line endings only for macOS compatibility')
+
+    def test_http_server_serves_alba_assets_and_platform_state(self):
+        app._register_mime_types()
+        with tempfile.TemporaryDirectory() as td:
+            original_win = app.WindowsMonitor
+
+            class StubMonitor:
+                def snapshot(self):
+                    return dict(app='Xcode', idle=0, keys=0, clicks=0, scroll=0, moves=0, mouse_distance=0.0,
+                                hooks=True, mouse_x=0, mouse_y=0, window_id='1:1', window_title='Projeto')
+
+            app.WindowsMonitor = StubMonitor
+            server = app.ThreadingHTTPServer(('127.0.0.1', 0), app.Handler)
+            server.store = app.Store(Path(td) / 'http-test.sqlite3')
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with patch.object(app, 'PORT', port):
+                    conn = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
+                    for path, expected_ctype in (
+                        ('/', 'text/html'),
+                        ('/site.html', 'text/html'),
+                        ('/compasso-3d.js', 'javascript'),
+                        ('/fontes/geist-latin-wght-normal.woff2', 'font/woff2'),
+                        ('/img/sky.jpg', 'image/jpeg'),
+                    ):
+                        conn.request('GET', path)
+                        resp = conn.getresponse()
+                        body = resp.read()
+                        self.assertEqual(resp.status, 200, f'{path} returned {resp.status}')
+                        self.assertIn(expected_ctype, resp.getheader('Content-Type', ''), f'Bad MIME on {path}')
+                        self.assertGreater(len(body), 0)
+
+                    conn.request('GET', '/api/state')
+                    resp = conn.getresponse()
+                    state = json.loads(resp.read().decode('utf-8'))
+                    self.assertEqual(resp.status, 200)
+                    self.assertIn(state['platform'], ('windows', 'macos', 'linux'))
+                    self.assertIn(state['os_label'], ('Windows', 'macOS', 'Linux'))
+                    conn.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+                server.store.db.close()
+                app.WindowsMonitor = original_win
+
+
+if __name__ == '__main__':
+    unittest.main()
