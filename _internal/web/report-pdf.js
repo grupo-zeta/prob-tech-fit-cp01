@@ -835,7 +835,34 @@
       });
     }
 
-    // ---------- 8. REVISÃO VISUAL OPCIONAL COM IA ----------
+    // ---------- 8. REEDUCAÇÃO CIENTÍFICA & CALIBRAÇÃO ----------
+    const ms = r.mentor_stats || opts.state?.mentor_stats || null;
+    if (ms && (ms.total > 0 || ms.practices_done > 0)) {
+      const mLines = [
+        `Micro-práticas científicas concluídas: ${ms.practices_done || 0} · Avaliações registradas: ${(ms.helpful || 0) + (ms.dismissed || 0)}${ms.accuracy_pct != null ? ` (${ms.accuracy_pct}% úteis)` : ''}.`,
+        ...(ms.recent_notes || []).slice(0, 4).map((n) => `[${n.protocol}] ${n.note}`),
+      ].map(clean).filter(Boolean);
+      const estH = 14 + mLines.length * 5.2;
+      sectionTitle('Reeducação Científica & Calibração do Estudante', 'Registros das micro-práticas guiadas e validações de feedback salvas localmente.', estH);
+      doc.setFillColor(...PALETTE.posBg);
+      doc.setDrawColor(...PALETTE.posBorder);
+      doc.setLineWidth(0.25);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.1);
+      const wrappedM = mLines.map((ln) => doc.splitTextToSize(`·  ${ln}`, CONTENT_W - 8));
+      const mBoxH = 6 + wrappedM.reduce((acc, ls) => acc + ls.length * 3.9 + 1.6, 0);
+      ensureSpace(mBoxH + 4);
+      doc.roundedRect(MARGIN_X, y, CONTENT_W, mBoxH, 2.2, 2.2, 'FD');
+      let my = y + 5.5;
+      doc.setTextColor(...PALETTE.ink);
+      wrappedM.forEach((ls) => {
+        doc.text(ls, MARGIN_X + 4, my);
+        my += ls.length * 3.9 + 1.6;
+      });
+      y += mBoxH + 6;
+    }
+
+    // ---------- 9. REVISÃO VISUAL OPCIONAL COM IA ----------
     const contextual = Array.isArray(opts.contextLines) ? opts.contextLines.map(clean).filter(Boolean) : [];
     if (contextual.length) {
       sectionTitle('Revisão Visual das Capturas com IA');

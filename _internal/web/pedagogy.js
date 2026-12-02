@@ -583,7 +583,10 @@
         </dl>
         <div class="trigger-foot">
           <span class="trigger-ref">${escHtml(active.statusText)} · ${escHtml(active.ref)}</span>
-          <button type="button" class="trigger-action-btn" data-trigger-action="${escHtml(active.action)}">${escHtml(active.actionLabel)}</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="trigger-action-btn" data-mentor-link="${escHtml(active.key)}">✦ Praticar técnica</button>
+            <button type="button" class="trigger-action-btn" data-trigger-action="${escHtml(active.action)}">${escHtml(active.actionLabel)}</button>
+          </div>
         </div>
       </div>
     `;
@@ -596,6 +599,13 @@
     });
     host.querySelectorAll('[data-trigger-action]').forEach((btn) => {
       btn.onclick = () => executeTriggerAction(btn.dataset.triggerAction);
+    });
+    host.querySelectorAll('[data-mentor-link]').forEach((btn) => {
+      btn.onclick = () => {
+        const key = btn.dataset.mentorLink || '';
+        const proto = /fadiga|postur/i.test(key) ? 'fatigue' : /troca|multitarefa/i.test(key) ? 'fragmentation' : /bug|celular|fuga/i.test(key) ? 'stuck' : 'recall';
+        window.CompassoMentor?.open?.(proto);
+      };
     });
   }
 

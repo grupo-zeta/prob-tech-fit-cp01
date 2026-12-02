@@ -648,3 +648,54 @@ def launch_protected_browser(extension_root, site_url):
                 continue
     webbrowser.open(site_url)
     return {'ok': True, 'launched': None, 'extension_path': str(extension_root)}
+
+
+def send_native_notification(title, message, subtitle='Compasso Cognitivo'):
+    """Dispara notificação nativa não-bloqueante no macOS (Notification Center) ou Windows (Balão/Toast)."""
+    t = str(title or 'Compasso Cognitivo').replace('\r', ' ').replace('\n', ' ').strip()[:110]
+    m = str(message or '').replace('\r', ' ').replace('\n', ' ').strip()[:240]
+    s = str(subtitle or 'Compasso Cognitivo').replace('\r', ' ').replace('\n', ' ').strip()[:90]
+    if not m:
+        return False
+    try:
+        if sys.platform == 'darwin':
+            _spawn_detached([
+                'osascript',
+                '-e', 'on run argv',
+                '-e', 'display notification (item 2 of argv) with title (item 1 of argv) subtitle (item 3 of argv)',
+                '-e', 'end run',
+                '--', t, m, s,
+            ])
+            return True
+        if os.name == 'nt':
+            ps_script = (
+                "Add-Type -AssemblyName System.Windows.Forms; "
+                "Add-Type -AssemblyName System.Drawing; "
+                "$n = New-Object System.Windows.Forms.NotifyIcon; "
+                "$n.Icon = [System.Drawing.SystemIcons]::Information; "
+                "$n.BalloonTipTitle = $env:COMPASSO_NT_TITLE; "
+                "$n.BalloonTipText = $env:COMPASSO_NT_MSG; "
+                "$n.Visible = $true; "
+                "$n.ShowBalloonTip(5000); "
+                "Start-Sleep -Milliseconds 5400; "
+                "$n.Dispose()"
+            )
+            env = os.environ.copy()
+            env['COMPASSO_NT_TITLE'] = t
+            env['COMPASSO_NT_MSG'] = m
+            subprocess.Popen(
+                ['powershell.exe', '-NoProfile', '-WindowStyle', 'Hidden', '-Command', ps_script],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                env=env,
+                creationflags=0x08000000,
+            )
+            return True
+        ns = shutil.which('notify-send')
+        if ns:
+            _spawn_detached([ns, t, m])
+            return True
+    except OSError:
+        return False
+    return False

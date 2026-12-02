@@ -93,6 +93,32 @@ class CrossPlatformTests(unittest.TestCase):
             self.assertTrue(raw.startswith(b'#!/bin/bash\n'), f'{script_name} must start with LF bash shebang')
             self.assertNotIn(b'\r', raw, f'{script_name} must use LF line endings only for macOS compatibility')
 
+    def test_native_notification_and_mentor_self_calibration(self):
+        with patch.object(pr.sys, 'platform', 'darwin'), \
+             patch.object(pr, '_spawn_detached') as mock_spawn:
+            ok = pr.send_native_notification('Compasso · Fadiga', 'Pausa de 5 min evita retrabalho.', 'Mentor')
+            self.assertTrue(ok)
+            mock_spawn.assert_called_once()
+            cmd = mock_spawn.call_args[0][0]
+            self.assertEqual(cmd[0], 'osascript')
+            self.assertIn('Compasso · Fadiga', cmd)
+
+        with tempfile.TemporaryDirectory() as td:
+            store = app.Store(Path(td) / 'mentor.sqlite3')
+            try:
+                store.record_mentor_feedback({'protocol': 'fatigue', 'rating': 'helpful', 'note': 'Bateu certinho'})
+                store.record_mentor_feedback({'protocol': 'fatigue', 'rating': 'dismiss'})
+                store.record_mentor_feedback({'protocol': 'fatigue', 'rating': 'dismiss'})
+                res = store.record_mentor_feedback({'protocol': 'recall', 'rating': 'practice', 'note': 'Lembrei do filtro SQLite', 'practice_completed': True})
+                ms = res['mentor_stats']
+                self.assertEqual(ms['helpful'], 1)
+                self.assertEqual(ms['dismissed'], 2)
+                self.assertEqual(ms['practices_done'], 1)
+                self.assertEqual(ms['accuracy_pct'], 33)
+                self.assertEqual(ms['sensitivity_offset'], 3)  # auto-calibrates gentler (+3 min)
+            finally:
+                store.db.close()
+
     def test_coach_dialogue_local_fallback_and_ollama_inkling(self):
         ctx = {
             'total_seconds': 900,
@@ -161,6 +187,7 @@ class CrossPlatformTests(unittest.TestCase):
                         ('/compasso-3d.js', 'javascript'),
                         ('/report-pdf.js', 'javascript'),
                         ('/voice-coach.js', 'javascript'),
+                        ('/science-mentor.js', 'javascript'),
                         ('/fontes/geist-latin-wght-normal.woff2', 'font/woff2'),
                         ('/img/sky.jpg', 'image/jpeg'),
                     ):
@@ -190,6 +217,24 @@ class CrossPlatformTests(unittest.TestCase):
                         self.assertTrue(cdata['ok'])
                         self.assertEqual(cdata['engine'], 'local')
                         self.assertTrue(len(cdata['reply']) > 10)
+
+                    conn.request(
+                        'POST',
+                        '/api/mentor_feedback',
+                        json.dumps({
+                            'protocol': 'fragmentation',
+                            'rating': 'practice',
+                            'note': 'Estacionado: WhatsApp às 10:30 · Meta: fechar módulo',
+                            'practice_completed': True,
+                        }).encode('utf-8'),
+                        headers,
+                    )
+                    mresp = conn.getresponse()
+                    mdata = json.loads(mresp.read().decode('utf-8'))
+                    self.assertEqual(mresp.status, 200)
+                    self.assertTrue(mdata['ok'])
+                    self.assertEqual(mdata['mentor_stats']['practices_done'], 1)
+                    self.assertEqual(len(mdata['mentor_stats']['recent_notes']), 1)
                     conn.close()
             finally:
                 server.shutdown()

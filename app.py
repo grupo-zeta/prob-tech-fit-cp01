@@ -34,6 +34,7 @@ from platform_runtime import (
     open_app_window,
     open_folder,
     resolve_web_root,
+    send_native_notification,
     set_startup as _platform_set_startup,
     startup_enabled as _platform_startup_enabled,
 )
@@ -161,6 +162,10 @@ class Store:
             CREATE TABLE IF NOT EXISTS categories(app TEXT PRIMARY KEY, category TEXT);
             CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
             CREATE TABLE IF NOT EXISTS window_categories(window_key TEXT PRIMARY KEY, category TEXT);
+            CREATE TABLE IF NOT EXISTS intervention_feedback(
+              id INTEGER PRIMARY KEY, ts TEXT, protocol TEXT, trigger_key TEXT,
+              rating TEXT, note TEXT, practice_completed INTEGER DEFAULT 0, persona TEXT DEFAULT ''
+            );
         ''')
         columns = {r[1] for r in self.db.execute('PRAGMA table_info(samples)')}
         missing = {name: kind for name, kind in SAMPLE_EXTENSIONS.items() if name not in columns}
@@ -192,6 +197,7 @@ class Store:
         self.coaching = None
         self.coaching_cooldown = 0.0
         self.flow_cooldown = 0.0
+        self.last_native_notify = 0.0
         self.context = ContextManager(self, ROOT, Path(path).resolve().parent)
 
     @staticmethod
@@ -453,7 +459,56 @@ class Store:
             moves=moves, mouse_distance=mouse_distance, blinks=blinks,
             face=face, centered=centered, posture=posture, switches=switches,
             keys=keys, clicks=clicks, scroll=scroll, idle=idle, timeline=timeline, sessions=sessions,
+            mentor_stats=self.mentor_stats(),
         )
+
+    def mentor_stats(self):
+        with self.lock:
+            rows = [dict(r) for r in self.db.execute(
+                'SELECT ts, protocol, trigger_key, rating, note, practice_completed, persona '
+                'FROM intervention_feedback ORDER BY id DESC LIMIT 120'
+            )]
+        helpful = sum(1 for r in rows if r['rating'] == 'helpful')
+        dismissed = sum(1 for r in rows if r['rating'] == 'dismiss')
+        practices = sum(1 for r in rows if r['practice_completed'])
+        rated = helpful + dismissed
+        accuracy_pct = round(100 * helpful / rated) if rated else None
+        # Auto-calibração: mais "não era bem isso" torna os alertas menos sensíveis (+minutos)
+        sensitivity_offset = max(-10, min(20, (dismissed - helpful) * 3))
+        recent_notes = [
+            dict(ts=r['ts'], protocol=r['protocol'], note=r['note'], practice_completed=bool(r['practice_completed']))
+            for r in rows if (r.get('note') or '').strip()
+        ][:8]
+        return dict(
+            total=len(rows),
+            helpful=helpful,
+            dismissed=dismissed,
+            practices_done=practices,
+            accuracy_pct=accuracy_pct,
+            sensitivity_offset=sensitivity_offset,
+            recent_notes=recent_notes,
+        )
+
+    def record_mentor_feedback(self, data):
+        protocol = str((data or {}).get('protocol', '')).strip()[:40]
+        if protocol not in ('fatigue', 'fragmentation', 'stuck', 'recall', 'general'):
+            raise ValueError('Protocolo científico inválido.')
+        rating = str((data or {}).get('rating', '')).strip()[:20]
+        if rating not in ('helpful', 'dismiss', 'practice'):
+            raise ValueError('Avaliação inválida.')
+        trigger_key = str((data or {}).get('trigger_key', protocol)).strip()[:60]
+        note = clean_monitor_text((data or {}).get('note', ''))[:400]
+        practice_completed = 1 if (data or {}).get('practice_completed') or rating == 'practice' else 0
+        persona = clean_monitor_text((data or {}).get('persona', ''))[:60]
+        with self.lock:
+            self.db.execute(
+                'INSERT INTO intervention_feedback(ts, protocol, trigger_key, rating, note, practice_completed, persona) '
+                'VALUES(?,?,?,?,?,?,?)',
+                (self.now(), protocol, trigger_key, rating, note, practice_completed, persona),
+            )
+            self.db.commit()
+            self.report_cache = None
+            return dict(ok=True, mentor_stats=self.mentor_stats())
 
     def state(self):
         with self.lock:
@@ -467,7 +522,7 @@ class Store:
                 version='4.2.0', platform=get_platform_id(), os_label=get_os_label(),
                 token=self.token, active=active, paused=self.paused, elapsed=elapsed, live=self.live,
                 category=self.live_category(), camera={k: v for k, v in self.camera.items() if k != 'received'},
-                coaching=self.coaching,
+                coaching=self.coaching, mentor_stats=self.mentor_stats(),
                 window_mode=_WINDOW_STATE['mode'], window_maximized=_WINDOW_STATE['maximized'], tray_notify=_WINDOW_STATE['tray_notify'],
                 startup=startup_enabled(), report=self.report_cache[2], context=self.context.status(),
             )
@@ -988,6 +1043,22 @@ class Handler(SimpleHTTPRequestHandler):
             elif action == 'coach_models':
                 available, models = list_ollama_models()
                 result = {'ok': True, 'available': available, 'models': models, 'recommended': 'inkling-2-mini'}
+            elif action == 'mentor_feedback':
+                result = self.server.store.record_mentor_feedback(data)
+            elif action == 'mentor_notify':
+                now_m = time.monotonic()
+                force = bool(data.get('force'))
+                if force or (now_m - self.server.store.last_native_notify >= 180):
+                    sent = send_native_notification(
+                        title=data.get('title') or 'Compasso · Mentor Científico',
+                        message=data.get('message') or '',
+                        subtitle=data.get('subtitle') or 'Aprendizagem Autorregulada',
+                    )
+                    if sent:
+                        self.server.store.last_native_notify = now_m
+                    result = {'ok': True, 'sent': sent}
+                else:
+                    result = {'ok': True, 'sent': False, 'cooldown': True}
             elif action == 'coach_chat':
                 rep = self.server.store.report()
                 total_sec = int(rep.get('total') or 0)

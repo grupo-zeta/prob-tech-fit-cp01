@@ -191,6 +191,17 @@
       bridge.setWidgetMode?.(true);
       return 'Alternando para o Widget Relógio flutuante.';
     }
+    if (/\b(abrir|mostrar|ir para)\b/.test(q) && /\b(mentor|reeducacao|cientific|pratica)\b/.test(q)) {
+      $('voiceDialog')?.close();
+      window.CompassoMentor?.open?.('fatigue');
+      return 'Abrindo o Mentor Científico de Reeducação Cognitiva.';
+    }
+    if (/\b(recuperacao ativa|estacionamento|hipotese)\b/.test(q)) {
+      const proto = /recuperacao/.test(q) ? 'recall' : /estacionamento/.test(q) ? 'fragmentation' : 'stuck';
+      $('voiceDialog')?.close();
+      window.CompassoMentor?.open?.(proto);
+      return 'Abrindo a micro-prática científica guiada para você.';
+    }
     if (/\b(ativar|ligar|desligar|desativar)\b/.test(q) && /\bcamera|visao\b/.test(q)) {
       $('cameraToggle')?.click();
       return 'Alternando a câmera de visão computacional local.';

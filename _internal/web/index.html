@@ -29,6 +29,7 @@
 <script defer src="profiles.js"></script>
 <script defer src="pedagogy.js"></script>
 <script defer src="voice-coach.js"></script>
+<script defer src="science-mentor.js"></script>
 <script defer src="compasso-atmosphere.js"></script>
 </head>
 <body class="auth-active" data-scene="0">
@@ -221,6 +222,7 @@
         </div>
 
         <div class="st-header-actions">
+          <button type="button" class="alba-pill mentor-pill" id="mentorCoachBtn" title="Mentor Científico de Reeducação: evidências, micro-práticas guiadas e personas">✦ Mentor</button>
           <button type="button" class="alba-pill voice-pill" id="voiceCoachBtn" title="Comando de voz e diálogo local com o Compasso (Web Speech + Ollama / Inkling 2 Mini)">🎙 Voz</button>
           <button type="button" class="alba-pill" data-sessao="1" title="Pausa de respiração guiada Alba (1 min)">◌ Respirar</button>
           <button type="button" class="cena-pill" id="cena" title="Alternar cena de luz"><i></i><span id="cenaNome">Névoa verde</span></button>
@@ -250,6 +252,19 @@
   </header>
 
   <div id="notice" role="status" hidden></div>
+  <div id="mentorBanner" class="mentor-banner" role="status" hidden>
+    <div class="mentor-banner__copy">
+      <div class="mentor-banner__head">
+        <strong id="mentorBannerTitle">Fadiga elevada detectada</strong>
+        <span id="mentorBannerCite" class="mentor-cite-pill">Albulescu et al. (2022)</span>
+      </div>
+      <p id="mentorBannerText"></p>
+    </div>
+    <div class="mentor-banner__actions">
+      <button type="button" id="mentorBannerOpen" class="primary">Praticar agora →</button>
+      <button type="button" id="mentorBannerClose" aria-label="Fechar aviso">✕</button>
+    </div>
+  </div>
   <div id="smartphoneAlertBanner" class="smartphone-alert" role="alert" hidden>
     <span id="smartphoneAlertText">Anti-smartphone: olhar abaixo da tela (&gt;7s sem digitar). Retome o foco na tela.</span>
     <button type="button" id="dismissSmartphoneAlert">OK</button>
@@ -807,6 +822,67 @@
         <option value="local">Somente Motor Local SRL (instantâneo)</option>
       </select>
       <p id="voiceOllamaHint" class="muted tiny">100% local (127.0.0.1) · sem credenciais externas. Opcional: <code>ollama pull inkling-2-mini</code>.</p>
+    </div>
+  </details>
+</dialog>
+
+<dialog id="mentorDialog" class="mentor-dialog" aria-labelledby="mentorTitle">
+  <div class="tutorial-header">
+    <h2 id="mentorTitle">✦ Mentor Científico · Reeducação Cognitiva</h2>
+    <div class="voice-header-right">
+      <span id="mentorBadge" class="st-tag">REEDUCAÇÃO · FADIGA</span>
+      <button class="tutorial-close" id="closeMentorDialog" type="button" aria-label="Fechar">✕</button>
+    </div>
+  </div>
+
+  <div class="mentor-proto-tabs" role="tablist" aria-label="Protocolos científicos">
+    <button type="button" class="mentor-tab active" data-mentor-proto="fatigue">Fadiga &amp; Pausa</button>
+    <button type="button" class="mentor-tab" data-mentor-proto="fragmentation">Trocas &amp; Foco</button>
+    <button type="button" class="mentor-tab" data-mentor-proto="stuck">Travamento / Bug</button>
+    <button type="button" class="mentor-tab" data-mentor-proto="recall">Recuperação Ativa</button>
+  </div>
+
+  <div class="mentor-diagnosis-box">
+    <h3 id="mentorCardTitle">Fadiga elevada detectada — risco alto de retrabalho</h3>
+    <p id="mentorObserved"></p>
+  </div>
+
+  <div class="mentor-science-box">
+    <div class="mentor-science-head">
+      <span>BASE CIENTÍFICA EXPLÍCITA</span>
+      <b id="mentorScienceCite">Albulescu et al. (2022)</b>
+    </div>
+    <p id="mentorScienceBody"></p>
+  </div>
+
+  <div class="mentor-practice-box">
+    <strong id="mentorPracticeTitle">Micro-Prática Guiada</strong>
+    <p id="mentorPracticeIntro" class="muted tiny"></p>
+    <div id="mentorPracticeBody"></div>
+  </div>
+
+  <div class="mentor-feedback-row">
+    <span class="muted tiny">Este diagnóstico fez sentido para você?</span>
+    <div class="mentor-feedback-btns">
+      <button type="button" id="mentorHelpfulBtn" class="mentor-rate-btn">👍 Fez sentido</button>
+      <button type="button" id="mentorDismissBtn" class="mentor-rate-btn">👎 Ajustar</button>
+      <button type="button" id="mentorAskVoiceBtn" class="mentor-rate-btn">🎙 Conversar</button>
+    </div>
+  </div>
+  <p id="mentorFeedbackStatus" class="mentor-feedback-status" hidden></p>
+
+  <div class="mentor-stats-row">
+    <div><span>Práticas concluídas</span><b id="mentorStatPractices">0</b></div>
+    <div><span>Acurácia percebida</span><b id="mentorStatAccuracy">Em calibração</b></div>
+    <div><span>Sensibilidade IA</span><b id="mentorStatSensitivity">Padrão</b></div>
+  </div>
+
+  <details class="voice-engine-details">
+    <summary>Histórico de reeducação &amp; Simulador de Personas (teste / pitch)</summary>
+    <div class="voice-engine-body">
+      <div id="mentorRecentLog" class="mentor-recent-log"></div>
+      <p class="muted tiny" style="margin:6px 0 2px">Simular intervenção proativa + notificação nativa por persona:</p>
+      <div id="mentorPersonaList" class="voice-chips"></div>
     </div>
   </details>
 </dialog>
