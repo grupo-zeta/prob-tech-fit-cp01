@@ -28,6 +28,7 @@
 <script defer src="context.js"></script>
 <script defer src="profiles.js"></script>
 <script defer src="pedagogy.js"></script>
+<script defer src="voice-coach.js"></script>
 <script defer src="compasso-atmosphere.js"></script>
 </head>
 <body class="auth-active" data-scene="0">
@@ -220,6 +221,7 @@
         </div>
 
         <div class="st-header-actions">
+          <button type="button" class="alba-pill voice-pill" id="voiceCoachBtn" title="Comando de voz e diálogo local com o Compasso (Web Speech + Ollama / Inkling 2 Mini)">🎙 Voz</button>
           <button type="button" class="alba-pill" data-sessao="1" title="Pausa de respiração guiada Alba (1 min)">◌ Respirar</button>
           <button type="button" class="cena-pill" id="cena" title="Alternar cena de luz"><i></i><span id="cenaNome">Névoa verde</span></button>
           <button type="button" id="breatheToggle" title="Micropausa respiratória 4-4-4">4-4-4</button>
@@ -767,6 +769,48 @@
 </dialog>
 
 <!-- MODAL DE RESPIRAÇÃO GUIADA ALBA (1, 3 E 5 MIN) -->
+<dialog id="voiceDialog" class="voice-dialog" aria-labelledby="voiceTitle">
+  <div class="tutorial-header">
+    <h2 id="voiceTitle">🎙 Voz &amp; Diálogo · Compasso</h2>
+    <div class="voice-header-right">
+      <span id="voiceEngineBadge" class="st-tag">Motor Local</span>
+      <button class="tutorial-close" id="closeVoiceDialog" type="button" aria-label="Fechar">✕</button>
+    </div>
+  </div>
+
+  <div class="voice-controls">
+    <button type="button" id="voiceMicBtn" class="primary voice-mic-btn" aria-pressed="false">🎙 Falar comando ou pergunta</button>
+    <label class="voice-speak-opt"><input type="checkbox" id="voiceSpeakToggle" checked> <span>Responder por voz</span></label>
+  </div>
+  <p id="voiceTranscript" class="voice-transcript" aria-live="polite">Pronto · fale um comando ou pergunta em português.</p>
+
+  <div class="voice-chips" aria-label="Atalhos rápidos">
+    <button type="button" class="voice-chip" data-voice-prompt="Como está meu foco hoje?">Como está meu foco?</button>
+    <button type="button" class="voice-chip" data-voice-prompt="Quais são meus gatilhos e como evitar?">Gatilhos &amp; evitar</button>
+    <button type="button" class="voice-chip" data-voice-prompt="Me dê um plano para o próximo bloco">Próximo bloco</button>
+    <button type="button" class="voice-chip" data-voice-prompt="Respirar">Respirar 1 min</button>
+    <button type="button" class="voice-chip" data-voice-prompt="Exportar PDF">Exportar PDF</button>
+  </div>
+
+  <div id="voiceMessages" class="voice-messages" role="log" aria-live="polite"></div>
+
+  <form id="voiceForm" class="voice-form">
+    <input id="voiceInput" type="text" maxlength="400" placeholder="Fale no microfone ou digite uma pergunta / comando..." autocomplete="off">
+    <button type="submit" class="primary">Enviar</button>
+  </form>
+
+  <details class="voice-engine-details">
+    <summary>Motor local (Ollama · Inkling 2 Mini / Gemma)</summary>
+    <div class="voice-engine-body">
+      <select id="voiceModelSelect" aria-label="Modelo de diálogo local">
+        <option value="inkling-2-mini">Automático · Ollama (inkling-2-mini / local)</option>
+        <option value="local">Somente Motor Local SRL (instantâneo)</option>
+      </select>
+      <p id="voiceOllamaHint" class="muted tiny">100% local (127.0.0.1) · sem credenciais externas. Opcional: <code>ollama pull inkling-2-mini</code>.</p>
+    </div>
+  </details>
+</dialog>
+
 <div class="dlg" id="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="dlgT">
   <div class="dlg__f" data-fechar></div>
   <div class="dlg__c">

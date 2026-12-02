@@ -764,6 +764,16 @@ function renderInsights(){
  window.CompassoPedagogy?.render?.(report, state, typeof autoProfile !== 'undefined' ? autoProfile : null, window.compassoVision);
 }
 window.__refreshCompassoPedagogy = () => window.CompassoPedagogy?.render?.(report || state?.report, state, typeof autoProfile !== 'undefined' ? autoProfile : null, window.compassoVision);
+window.__compassoBridge = {
+ api,
+ setTab,
+ setWidgetMode,
+ notify,
+ getReport: () => report || state?.report,
+ getState: () => state,
+ getAutoProfile: () => (typeof autoProfile !== 'undefined' ? autoProfile : null),
+ exportPdf: () => pdf(false),
+};
 $('applyBlock').onclick=()=>{if(state?.active)return notify(`Ritmo aprendido pela IA está em ~${suggested} min no monitoramento contínuo atual.`);window.setCompassoGoal?.(suggested);setTab('focus');notify(`Ciclo de referência ajustado para ~${suggested} minutos com base no seu uso.`);};
 function download(name,body,type){const url=URL.createObjectURL(new Blob([body],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
 $('export').onclick=safe(async()=>{const r=await fetch('/api/backup');if(!r.ok)throw Error('Falha ao exportar backup');download('compasso-backup.json',JSON.stringify(await r.json(),null,2),'application/json');});

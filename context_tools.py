@@ -283,6 +283,156 @@ def analyze_ollama(objective, images, metrics, model='gemma3:4b'):
     return review, {'input_tokens': result.get('prompt_eval_count', 0), 'output_tokens': result.get('eval_count', 0)}
 
 
+def list_ollama_models(timeout=1.5):
+    """Lista modelos instalados no Ollama local (somente loopback 127.0.0.1)."""
+    req = request.Request('http://127.0.0.1:11434/api/tags', method='GET')
+    try:
+        with request.urlopen(req, timeout=timeout) as response:
+            data = json.load(response)
+        models = [
+            str(m.get('name', '')).strip()
+            for m in (data.get('models') or [])
+            if isinstance(m, dict) and str(m.get('name', '')).strip()
+        ]
+        return True, models
+    except Exception:
+        return False, []
+
+
+def chat_ollama_local(message, context_summary, history=None, model='inkling-2-mini', timeout=45):
+    """Diálogo pedagógico 100% local via Ollama (ex.: inkling-2-mini da Thinking Machines ou gemma3:4b)."""
+    if not re.fullmatch(r'[A-Za-z0-9_.:/-]{1,80}', str(model or '')):
+        raise ValueError('Nome de modelo local inválido.')
+    system_prompt = (
+        'Você é o Compasso Cognitivo, um copiloto educacional de aprendizagem autorregulada (DC/UFRPE) '
+        'rodando 100% localmente no computador do estudante. Responda em português do Brasil, de forma '
+        'acolhedora, objetiva e prática (máximo 3 frases curtas). Use os dados reais da sessão fornecidos, '
+        'sem nunca fazer diagnóstico clínico ou médico e sem julgamento moral.'
+    )
+    messages = [
+        {'role': 'system', 'content': system_prompt + '\n\nContexto atual da sessão (JSON):\n' + json.dumps(context_summary, ensure_ascii=False)},
+    ]
+    for turn in (history or [])[-6:]:
+        if isinstance(turn, dict) and turn.get('role') in ('user', 'assistant') and str(turn.get('content', '')).strip():
+            messages.append({'role': turn['role'], 'content': str(turn['content'])[:600]})
+    messages.append({'role': 'user', 'content': str(message)[:600]})
+
+    payload = {
+        'model': model,
+        'stream': False,
+        'options': {'temperature': 0.35, 'num_predict': 240},
+        'messages': messages,
+    }
+    req = request.Request(
+        'http://127.0.0.1:11434/api/chat',
+        json.dumps(payload).encode('utf-8'),
+        {'Content-Type': 'application/json'},
+    )
+    with request.urlopen(req, timeout=timeout) as response:
+        result = json.load(response)
+    reply = str((result.get('message') or {}).get('content') or '').strip()
+    if not reply:
+        raise ValueError('Resposta vazia do modelo local.')
+    return reply
+
+
+def _local_rule_reply(message, ctx):
+    q = str(message or '').lower()
+    total = int(ctx.get('total_seconds') or 0)
+    mins = total // 60
+    secs = total % 60
+    dur = f'{mins}m {secs}s' if mins else f'{secs}s'
+    focus_pct = int(ctx.get('focus_pct') or 0)
+    dist_pct = int(ctx.get('distraction_pct') or 0)
+    switches = int(ctx.get('window_switches') or 0)
+    scenario = ctx.get('scenario') or 'Estudo'
+    top_app = ctx.get('top_app') or 'nenhum app principal ainda'
+    triggers = ctx.get('active_triggers') or []
+    negatives = ctx.get('negatives') or []
+    positives = ctx.get('positives') or []
+
+    if any(k in q for k in ('gatilho', 'melhorar', 'atrapalh', 'evitar', 'erro', 'desvio')):
+        if triggers:
+            t0 = triggers[0]
+            return f'No cenário {scenario}, o gatilho prioritário agora é "{t0.get("title")}". Para evitar na prática: {t0.get("avoid")}'
+        if negatives:
+            return f'Principal ponto de atenção hoje em {scenario}: {negatives[0]}. Quebre a tarefa em um micro-passo de 10 minutos e mantenha uma única janela principal.'
+        return f'Você registrou {dur} em {scenario} sem gatilhos críticos ativos. Continue em blocos estáveis com pausas curtas de respiração.'
+
+    if any(k in q for k in ('plano', 'bloco', 'próximo', 'proximo', 'dica', 'estratégia', 'estrategia', 'como estudar')):
+        return (
+            f'Para o próximo bloco em {scenario}: defina uma única entrega pequena (15–25 min), deixe o celular fora do campo visual '
+            f'e faça 1 minuto de respiração guiada se notar cansaço ou mais de 3 trocas seguidas de janela.'
+        )
+
+    if any(k in q for k in ('distr', 'whatsapp', 'celular', 'rede', 'youtube', 'troca', 'dispers')):
+        return (
+            f'Hoje você teve {switches} trocas de janela e {dist_pct}% do tempo em distração (app mais frequente: {top_app}). '
+            f'Ativar o alerta anti-celular ou responder mensagens só no intervalo reduz bastante o resíduo de atenção.'
+        )
+
+    if any(k in q for k in ('positiv', 'bom', 'bem', 'acerto', 'elogio', 'parab')):
+        if positives:
+            return f'Ponto forte observado hoje: {positives[0]}. Sustentar esse hábito ao longo da semana consolida sua autorregulação.'
+        return f'Você já acumulou {dur} de registro consciente em {scenario}. Cada bloco medido ajuda o Compasso a calibrar seu ritmo natural.'
+
+    if any(k in q for k in ('foco', 'resumo', 'desempenho', 'como estou', 'como está', 'como esta', 'status', 'diagn')):
+        return (
+            f'Em {scenario}, você registrou {dur} hoje com {focus_pct}% em foco/estudo, {dist_pct}% em distração e {switches} trocas de janela '
+            f'(app mais usado: {top_app}). Posso detalhar seus gatilhos ou montar um plano para o próximo bloco se quiser.'
+        )
+
+    return (
+        f'Estou acompanhando sua sessão em {scenario} ({dur} registrados, {focus_pct}% foco/estudo, {switches} trocas). '
+        f'Você pode me perguntar "como está meu foco?", "quais são meus gatilhos?", "plano para o próximo bloco" ou dar comandos como "respirar" e "exportar PDF".'
+    )
+
+
+def coach_dialogue(message, context_summary, model='inkling-2-mini', history=None, prefer_ollama=True):
+    """Responde a perguntas de diálogo do estudante usando Ollama local (ex.: inkling-2-mini) com fallback local instantâneo."""
+    text = str(message or '').strip()
+    if not text:
+        raise ValueError('Digite ou fale uma pergunta para o Compasso.')
+    available, installed = list_ollama_models() if prefer_ollama else (False, [])
+    chosen = None
+    if prefer_ollama and available and installed:
+        req_model = str(model or '').strip()
+        if req_model and req_model != 'local':
+            for cand in installed:
+                if cand == req_model or cand.startswith(req_model + ':'):
+                    chosen = cand
+                    break
+        if not chosen and req_model in ('', 'auto', 'inkling-2-mini'):
+            for pref in ('inkling-2-mini', 'gemma3', 'llama3', 'qwen', 'deepseek'):
+                match = next((m for m in installed if m.lower().startswith(pref)), None)
+                if match:
+                    chosen = match
+                    break
+            if not chosen:
+                chosen = installed[0]
+    if chosen:
+        try:
+            reply = chat_ollama_local(text, context_summary, history=history, model=chosen)
+            return {
+                'ok': True,
+                'engine': 'ollama',
+                'model': chosen,
+                'ollama_available': True,
+                'models': installed,
+                'reply': reply,
+            }
+        except Exception:
+            pass
+    return {
+        'ok': True,
+        'engine': 'local',
+        'model': 'motor-srl-local',
+        'ollama_available': available,
+        'models': installed,
+        'reply': _local_rule_reply(text, context_summary),
+    }
+
+
 class ContextManager:
     def __init__(self, store, root, data_root):
         self.store = store

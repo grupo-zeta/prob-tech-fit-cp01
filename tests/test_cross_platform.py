@@ -93,6 +93,33 @@ class CrossPlatformTests(unittest.TestCase):
             self.assertTrue(raw.startswith(b'#!/bin/bash\n'), f'{script_name} must start with LF bash shebang')
             self.assertNotIn(b'\r', raw, f'{script_name} must use LF line endings only for macOS compatibility')
 
+    def test_coach_dialogue_local_fallback_and_ollama_inkling(self):
+        ctx = {
+            'total_seconds': 900,
+            'focus_pct': 65,
+            'distraction_pct': 15,
+            'window_switches': 12,
+            'top_app': 'Visual Studio Code',
+            'scenario': 'Estudando Programação',
+            'active_triggers': [{'title': 'Travamento em bug -> Fuga para abas', 'avoid': 'Escreva um micro-passo de 5 min.'}],
+        }
+        # Offline fallback: 0 external calls, immediate SRL reply
+        with patch.object(context_tools, 'list_ollama_models', return_value=(False, [])):
+            res = context_tools.coach_dialogue('Quais são meus gatilhos?', ctx, model='inkling-2-mini', prefer_ollama=True)
+            self.assertTrue(res['ok'])
+            self.assertEqual(res['engine'], 'local')
+            self.assertIn('Travamento em bug', res['reply'])
+
+        # Ollama local with inkling-2-mini available (loopback only)
+        with patch.object(context_tools, 'list_ollama_models', return_value=(True, ['inkling-2-mini:latest', 'gemma3:4b'])), \
+             patch.object(context_tools, 'chat_ollama_local', return_value='Mantenha um bloco curto de 20 minutos.') as mock_chat:
+            res = context_tools.coach_dialogue('Me dê um plano', ctx, model='inkling-2-mini', prefer_ollama=True)
+            self.assertTrue(res['ok'])
+            self.assertEqual(res['engine'], 'ollama')
+            self.assertEqual(res['model'], 'inkling-2-mini:latest')
+            self.assertIn('20 minutos', res['reply'])
+            mock_chat.assert_called_once()
+
     def test_open_app_window_silences_chromium_stderr_and_logs(self):
         fake_chrome = Path('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
         with patch.object(pr, '_chromium_candidates', return_value=[fake_chrome]), \
@@ -133,6 +160,7 @@ class CrossPlatformTests(unittest.TestCase):
                         ('/site.html', 'text/html'),
                         ('/compasso-3d.js', 'javascript'),
                         ('/report-pdf.js', 'javascript'),
+                        ('/voice-coach.js', 'javascript'),
                         ('/fontes/geist-latin-wght-normal.woff2', 'font/woff2'),
                         ('/img/sky.jpg', 'image/jpeg'),
                     ):
@@ -149,6 +177,19 @@ class CrossPlatformTests(unittest.TestCase):
                     self.assertEqual(resp.status, 200)
                     self.assertIn(state['platform'], ('windows', 'macos', 'linux'))
                     self.assertIn(state['os_label'], ('Windows', 'macOS', 'Linux'))
+
+                    headers = {
+                        'Content-Type': 'application/json',
+                        'X-Compasso-Token': state['token'],
+                    }
+                    with patch.object(context_tools, 'list_ollama_models', return_value=(False, [])):
+                        conn.request('POST', '/api/coach_chat', json.dumps({'message': 'Como está meu foco?'}).encode('utf-8'), headers)
+                        cresp = conn.getresponse()
+                        cdata = json.loads(cresp.read().decode('utf-8'))
+                        self.assertEqual(cresp.status, 200)
+                        self.assertTrue(cdata['ok'])
+                        self.assertEqual(cdata['engine'], 'local')
+                        self.assertTrue(len(cdata['reply']) > 10)
                     conn.close()
             finally:
                 server.shutdown()

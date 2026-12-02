@@ -21,7 +21,7 @@ import threading
 import time
 import webbrowser
 
-from context_tools import ContextManager
+from context_tools import ContextManager, coach_dialogue, list_ollama_models
 from platform_runtime import (
     INPUT_COUNTERS,
     MacOSMonitor,
@@ -985,6 +985,39 @@ class Handler(SimpleHTTPRequestHandler):
                     result.update(launch_protected_browser_one_click())
             elif action == 'open_web_site':
                 result = open_minimalist_website()
+            elif action == 'coach_models':
+                available, models = list_ollama_models()
+                result = {'ok': True, 'available': available, 'models': models, 'recommended': 'inkling-2-mini'}
+            elif action == 'coach_chat':
+                rep = self.server.store.report()
+                total_sec = int(rep.get('total') or 0)
+                cats = rep.get('categories') or {}
+                focus_sec = int(cats.get('focus') or 0) + int(cats.get('study') or 0)
+                dist_sec = int(cats.get('distraction') or 0)
+                apps_list = rep.get('apps') or []
+                ctx_summary = {
+                    'day': rep.get('day'),
+                    'total_seconds': total_sec,
+                    'focus_pct': round(100 * focus_sec / total_sec) if total_sec else 0,
+                    'distraction_pct': round(100 * dist_sec / total_sec) if total_sec else 0,
+                    'window_switches': int(rep.get('window_switches') or rep.get('switches') or 0),
+                    'top_app': apps_list[0]['app'] if apps_list else '',
+                    'top_apps': [{'app': a['app'], 'category': a['category'], 'seconds': a['seconds']} for a in apps_list[:5]],
+                    'scenario': str(data.get('scenario') or 'Estudo'),
+                    'positives': [str(x)[:140] for x in (data.get('positives') or [])[:3]],
+                    'negatives': [str(x)[:140] for x in (data.get('negatives') or [])[:3]],
+                    'active_triggers': [
+                        {'title': str(t.get('title', ''))[:90], 'avoid': str(t.get('avoid', ''))[:160]}
+                        for t in (data.get('active_triggers') or [])[:3] if isinstance(t, dict)
+                    ],
+                }
+                result = coach_dialogue(
+                    message=data.get('message', ''),
+                    context_summary=ctx_summary,
+                    model=data.get('model', 'inkling-2-mini'),
+                    history=data.get('history') or [],
+                    prefer_ollama=bool(data.get('prefer_ollama', True)),
+                )
             else:
                 result = self.server.store.action(action, data)
             self.respond(result)
