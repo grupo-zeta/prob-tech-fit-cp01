@@ -33,6 +33,7 @@ from platform_runtime import (
     launch_protected_browser,
     open_app_window,
     open_folder,
+    register_windows_notifier,
     resolve_web_root,
     send_native_notification,
     set_startup as _platform_set_startup,
@@ -1425,6 +1426,11 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if self.path == '/api/state':
             return self.respond(self.server.store.state())
+        if self.path == '/api/widget_ping':
+            w = getattr(self.server, 'desktop_widget', None)
+            if w is not None:
+                w.request_command('pulse_widget')
+            return self.respond({'ok': True, 'widget': bool(w)})
         if self.path.startswith('/api/evolution'):
             from urllib.parse import urlparse, parse_qs
             days_q = parse_qs(urlparse(self.path).query).get('days', ['14'])[0]
@@ -1488,6 +1494,9 @@ class Handler(SimpleHTTPRequestHandler):
                 result = {'ok': True}
             elif action == 'shutdown':
                 self.server.store.action('finish', {})
+                w = getattr(self.server, 'desktop_widget', None)
+                if w is not None:
+                    w.request_command('quit')
                 self.respond({'ok': True})
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
                 return
@@ -1582,23 +1591,72 @@ def _register_mime_types():
         mimetypes.add_type(mime, ext)
 
 
+class SingleInstanceHTTPServer(ThreadingHTTPServer):
+    # No Windows, SO_REUSEADDR permite duas instancias na mesma porta silenciosamente; desabilitamos.
+    allow_reuse_address = (os.name != 'nt')
+
+
+_INSTANCE_MUTEX_HANDLE = None
+
+
+def _acquire_single_instance_mutex(port):
+    """Impede multiplas instancias concorrentes do servidor no Windows."""
+    global _INSTANCE_MUTEX_HANDLE
+    if os.name != 'nt':
+        return True
+    try:
+        k = C.WinDLL('kernel32', use_last_error=True)
+        k.CreateMutexW.argtypes = [C.c_void_p, W.BOOL, W.LPCWSTR]
+        k.CreateMutexW.restype = W.HANDLE
+        handle = k.CreateMutexW(None, False, f'Local\\CompassoServer_{int(port)}')
+        err = C.get_last_error()
+        if not handle:
+            return True
+        if err == 183:  # ERROR_ALREADY_EXISTS
+            k.CloseHandle(handle)
+            return False
+        _INSTANCE_MUTEX_HANDLE = handle
+        return True
+    except Exception:
+        return True
+
+
+def _ping_running_instance(port):
+    try:
+        import urllib.request
+        with urllib.request.urlopen(f'http://127.0.0.1:{int(port)}/api/widget_ping', timeout=1.5) as resp:
+            return resp.status == 200
+    except Exception:
+        return False
+
+
 def main():
     parser = argparse.ArgumentParser(description='Compasso — Estúdio local de foco e ritmo (Windows, macOS e Linux)')
     parser.add_argument('--open', action='store_true', help='Abrir janela do Compasso após iniciar o servidor')
-    parser.add_argument('--no-tray', action='store_true', help='Desativar bandeja nativa (Windows)')
+    parser.add_argument('--no-tray', action='store_true', help='Desativar widget nativo e bandeja (Windows)')
     parser.add_argument('--startup', action='store_true', help='Modo inicialização automática com o sistema')
     parser.add_argument('--no-open', action='store_true', help='Iniciar apenas o servidor HTTP local')
     parser.add_argument('--no-autostart', action='store_true', help='Desativar início automático da sessão contínua ao subir o servidor')
     args = parser.parse_args()
     DATA_ROOT.mkdir(parents=True, exist_ok=True)
     _register_mime_types()
+
+    if not _acquire_single_instance_mutex(PORT):
+        # Ja existe instancia ativa: acorda/pulsa o relogio na Area de Trabalho (ou abre o painel se --open)
+        _ping_running_instance(PORT)
+        if args.open and not args.no_open:
+            open_window(False)
+        return
+
     try:
-        server = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
+        server = SingleInstanceHTTPServer(('127.0.0.1', PORT), Handler)
     except OSError:
-        if not args.no_open and (args.open or args.startup or FROZEN):
-            open_window(args.startup)
+        _ping_running_instance(PORT)
+        if args.open and not args.no_open:
+            open_window(False)
         return
     server.store = Store(os.environ.get('COMPASSO_DB', str(DATA_ROOT / 'compasso.sqlite3')))
+    server.desktop_widget = None
     checkpoint = DATA_ROOT / 'maintenance-resume.json'
     if checkpoint.is_file():
         try:
@@ -1616,13 +1674,27 @@ def main():
             server.store.context.tick()
 
     threading.Thread(target=collect, daemon=True).start()
-    tray_script = ASSETS / 'tray.ps1' if (ASSETS / 'tray.ps1').is_file() else (ROOT / '_internal' / 'tray.ps1')
-    has_win_desktop_widget = os.name == 'nt' and not args.no_tray and tray_script.is_file()
-    if has_win_desktop_widget:
-        subprocess.Popen(
-            ['powershell.exe', '-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', str(tray_script), str(PORT)],
-            creationflags=0x08000000,
-        )
+
+    has_win_desktop_widget = False
+    widget = None
+    if os.name == 'nt' and not args.no_tray:
+        try:
+            from desktop_widget import DesktopClockWidget
+            icon_file = ASSETS / 'compasso.ico' if (ASSETS / 'compasso.ico').is_file() else (ROOT / '_internal' / 'compasso.ico')
+            widget = DesktopClockWidget(
+                store=server.store,
+                port=PORT,
+                data_root=DATA_ROOT,
+                icon_path=icon_file,
+                on_shutdown=server.shutdown,
+            )
+            server.desktop_widget = widget
+            register_windows_notifier(widget.show_balloon)
+            has_win_desktop_widget = True
+        except Exception:
+            widget = None
+            has_win_desktop_widget = False
+
     # No Windows com widget nativo de Area de Trabalho ativo, --startup/padrao abre SOMENTE o relogio sem quadro;
     # a janela do painel so abre quando --open for explicitamente solicitado (ou em macOS/Linux).
     should_open_browser = (not args.no_open) and (
@@ -1634,10 +1706,21 @@ def main():
         print(f'Compasso ({get_os_label()}) em http://127.0.0.1:{PORT}', flush=True)
         print(f'Estúdio Web Alba: http://127.0.0.1:{PORT}/site.html', flush=True)
     try:
-        server.serve_forever()
+        if widget is not None:
+            # Tkinter DEVE rodar na thread principal no Windows; o servidor HTTP roda em daemon thread.
+            threading.Thread(target=server.serve_forever, daemon=True, name='CompassoHTTP').start()
+            widget.run()
+        else:
+            server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        if server.desktop_widget is not None:
+            server.desktop_widget.request_command('quit')
+        try:
+            server.shutdown()
+        except Exception:
+            pass
         server.store.action('finish', {})
         server.server_close()
 

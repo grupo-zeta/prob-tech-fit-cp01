@@ -372,6 +372,12 @@ class CrossPlatformTests(unittest.TestCase):
                     adata = json.loads(aresp.read().decode('utf-8'))
                     self.assertEqual(aresp.status, 200)
                     self.assertTrue(adata['ok'])
+
+                    conn.request('GET', '/api/widget_ping')
+                    presp = conn.getresponse()
+                    pdata = json.loads(presp.read().decode('utf-8'))
+                    self.assertEqual(presp.status, 200)
+                    self.assertTrue(pdata['ok'])
                     conn.close()
             finally:
                 server.shutdown()

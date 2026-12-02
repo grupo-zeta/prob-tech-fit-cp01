@@ -543,13 +543,12 @@ def set_startup(enabled, root, frozen=False):
         import winreg
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Run') as key:
             if enabled:
-                vbs = root / 'Iniciar-Compasso.vbs'
                 if frozen:
                     command = f'"{sys.executable}" --startup'
-                elif vbs.is_file():
-                    command = f'wscript.exe "{vbs}" --startup'
                 else:
-                    command = f'"{sys.executable}" "{root / "app.py"}" --startup'
+                    pyw = Path(sys.executable).with_name('pythonw.exe')
+                    exe = str(pyw) if pyw.is_file() else (shutil.which('pythonw.exe') or sys.executable)
+                    command = f'"{exe}" "{root / "app.py"}" --startup'
                 winreg.SetValueEx(key, 'Compasso', 0, winreg.REG_SZ, command)
             else:
                 try:
@@ -650,6 +649,14 @@ def launch_protected_browser(extension_root, site_url):
     return {'ok': True, 'launched': None, 'extension_path': str(extension_root)}
 
 
+_WINDOWS_BALLOON_HANDLER = None
+
+
+def register_windows_notifier(handler):
+    global _WINDOWS_BALLOON_HANDLER
+    _WINDOWS_BALLOON_HANDLER = handler
+
+
 def send_native_notification(title, message, subtitle='Compasso Cognitivo'):
     """Dispara notificação nativa não-bloqueante no macOS (Notification Center) ou Windows (Balão/Toast)."""
     t = str(title or 'Compasso Cognitivo').replace('\r', ' ').replace('\n', ' ').strip()[:110]
@@ -668,30 +675,13 @@ def send_native_notification(title, message, subtitle='Compasso Cognitivo'):
             ])
             return True
         if os.name == 'nt':
-            ps_script = (
-                "Add-Type -AssemblyName System.Windows.Forms; "
-                "Add-Type -AssemblyName System.Drawing; "
-                "$n = New-Object System.Windows.Forms.NotifyIcon; "
-                "$n.Icon = [System.Drawing.SystemIcons]::Information; "
-                "$n.BalloonTipTitle = $env:COMPASSO_NT_TITLE; "
-                "$n.BalloonTipText = $env:COMPASSO_NT_MSG; "
-                "$n.Visible = $true; "
-                "$n.ShowBalloonTip(5000); "
-                "Start-Sleep -Milliseconds 5400; "
-                "$n.Dispose()"
-            )
-            env = os.environ.copy()
-            env['COMPASSO_NT_TITLE'] = t
-            env['COMPASSO_NT_MSG'] = m
-            subprocess.Popen(
-                ['powershell.exe', '-NoProfile', '-WindowStyle', 'Hidden', '-Command', ps_script],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                env=env,
-                creationflags=0x08000000,
-            )
-            return True
+            if callable(_WINDOWS_BALLOON_HANDLER):
+                try:
+                    if _WINDOWS_BALLOON_HANDLER(t, m):
+                        return True
+                except Exception:
+                    pass
+            return False
         ns = shutil.which('notify-send')
         if ns:
             _spawn_detached([ns, t, m])

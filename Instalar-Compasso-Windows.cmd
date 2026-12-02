@@ -5,7 +5,7 @@ cd /d "%~dp0"
 
 set "ROOT=%~dp0"
 if "%ROOT:~-1%"=="\" set "ROOT=%ROOT:~0,-1%"
-set "VBS=%ROOT%\Iniciar-Compasso.vbs"
+set "APPPY=%ROOT%\app.py"
 set "ICO=%ROOT%\_internal\compasso.ico"
 set "SILENT=0"
 if /I "%~1"=="--silent" set "SILENT=1"
@@ -16,25 +16,32 @@ echo   Compasso 4.2 PRO - Instalacao limpa em 1 clique (Windows)
 echo ============================================================
 echo.
 
-where pythonw >nul 2>&1
-if %errorlevel% neq 0 (
-  where python >nul 2>&1
-  if %errorlevel% neq 0 (
-    where py >nul 2>&1
-    if %errorlevel% neq 0 (
-      echo [ERRO] Python 3.9+ nao encontrado no PATH.
-      echo Instale em https://www.python.org/downloads/ marcando "Add Python to PATH".
-      if "%SILENT%"=="0" pause
-      exit /b 1
-    )
+set "PYW="
+for /f "delims=" %%P in ('where pythonw.exe 2^>nul') do (
+  if not defined PYW set "PYW=%%P"
+)
+if not defined PYW (
+  for /f "delims=" %%P in ('where pyw.exe 2^>nul') do (
+    if not defined PYW set "PYW=%%P"
   )
 )
+if not defined PYW (
+  for /f "delims=" %%P in ('where python.exe 2^>nul') do (
+    if not defined PYW set "PYW=%%P"
+  )
+)
+if not defined PYW (
+  echo [ERRO] Python 3.9+ nao encontrado no PATH.
+  echo Instale em https://www.python.org/downloads/ marcando "Add Python to PATH".
+  if "%SILENT%"=="0" pause
+  exit /b 1
+)
 
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ^
-  "$root = $env:ROOT; $vbs = $env:VBS; $ico = $env:ICO; " ^
+powershell.exe -NoProfile -Command ^
+  "$root = $env:ROOT; $appPy = $env:APPPY; $ico = $env:ICO; $pyw = $env:PYW; " ^
   "$runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; " ^
   "if (-not (Test-Path $runKey)) { New-Item -Path $runKey -Force | Out-Null }; " ^
-  "$startupCmd = 'wscript.exe \"' + $vbs + '\" --startup'; " ^
+  "$startupCmd = '\"' + $pyw + '\" \"' + $appPy + '\" --startup'; " ^
   "Set-ItemProperty -Path $runKey -Name 'Compasso' -Value $startupCmd; " ^
   "$ws = New-Object -ComObject WScript.Shell; " ^
   "$targets = @(" ^
@@ -43,8 +50,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ^
   "); " ^
   "foreach ($lnkPath in $targets) { " ^
   "  $sc = $ws.CreateShortcut($lnkPath); " ^
-  "  $sc.TargetPath = 'wscript.exe'; " ^
-  "  $sc.Arguments = '\"' + $vbs + '\" --startup'; " ^
+  "  $sc.TargetPath = $pyw; " ^
+  "  $sc.Arguments = '\"' + $appPy + '\" --startup'; " ^
   "  $sc.WorkingDirectory = $root; " ^
   "  $sc.Description = 'Compasso Cognitivo 4.2 PRO - Relogio na Area de Trabalho'; " ^
   "  if (Test-Path $ico) { $sc.IconLocation = $ico + ',0' }; " ^
@@ -52,7 +59,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ^
   "}; " ^
   "Write-Host '[OK] Inicializacao automatica com o Windows atualizada.' -ForegroundColor Green; " ^
   "Write-Host ('     ' + $startupCmd); " ^
-  "Write-Host '[OK] Atalhos criados na Area de Trabalho e no Menu Iniciar.' -ForegroundColor Green;"
+  "Write-Host '[OK] Atalhos criados na Area de Trabalho e no Menu Iniciar (pythonw direto).' -ForegroundColor Green;"
 
 if %errorlevel% neq 0 (
   echo [ERRO] Falha ao configurar atalhos ou registro do Windows.
@@ -61,12 +68,12 @@ if %errorlevel% neq 0 (
 )
 
 echo.
-echo [OK] Compasso instalado! A partir de agora ele inicia sozinho com o Windows,
-echo      sem janela preta de terminal, com icone na bandeja e feedback automatico.
+echo [OK] Compasso instalado! Inicia sozinho com o Windows, sem janela preta,
+echo      com relogio translucido no canto superior direito da Area de Trabalho.
 echo.
 
 if "%SILENT%"=="0" (
-  start "" wscript.exe "%VBS%" --startup
+  start "" "%PYW%" "%APPPY%" --startup
   echo Compasso iniciado na Area de Trabalho! Voce ja pode fechar esta janela.
   timeout /t 4 >nul
 )
