@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Compasso Cognitivo · Aprendizagem Autorregulada 100% Local</title>
-  <meta name="description" content="Compasso Cognitivo transforma sinais do computador e visão computacional 100% local em consciência de foco e aprendizagem autorregulada (SRL + JITAI). Projeto DC/UFRPE.">
-  <meta property="og:title" content="Compasso Cognitivo · Estude no seu ritmo">
-  <meta property="og:description" content="Copiloto científico de aprendizagem autorregulada 100% local para Windows e macOS. Zero vídeo na nuvem.">
+  <title>Compasso Cognitivo · Experiência 3D · Aprendizagem Autorregulada 100% Local</title>
+  <meta name="description" content="Explore a Bússola 3D com Ampulheta de Ritmo do Compasso Cognitivo: o problema, quem sofre, o impacto na vida, a solução 100% local e como ela resolve na prática.">
+  <meta property="og:title" content="Compasso Cognitivo · Retome o ritmo do seu foco">
+  <meta property="og:description" content="Copiloto científico de aprendizagem autorregulada 100% local com visão contínua Eco-FPS e Widget nativo.">
   <meta property="og:image" content="./assets/hero-telegram.png">
   <link rel="icon" type="image/svg+xml" href="./assets/brand.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
+  <div id="globalScrollBar" class="scroll-hairline" aria-hidden="true"></div>
   <div class="ambient-bg" aria-hidden="true"></div>
   <div class="ambient-grid" aria-hidden="true"></div>
 
@@ -24,14 +25,14 @@
       <a class="brand" href="#topo">
         <img src="./assets/brand.svg" alt="Logo Compasso Cognitivo">
         <span class="brand-name">compasso<span>.</span></span>
-        <span class="brand-tag">v4.2 PRO</span>
+        <span class="brand-tag">v4.2 PRO · 3D</span>
       </a>
       <ul class="nav-links">
-        <li><a href="#problema">O Problema</a></li>
-        <li><a href="#publico">Quem Sofre</a></li>
-        <li><a href="#impacto">Impacto</a></li>
-        <li><a href="#solucao">A Solução</a></li>
-        <li><a href="#como-resolve">Como Resolve</a></li>
+        <li><button type="button" data-cardinal-jump="0">N · Problema</button></li>
+        <li><button type="button" data-cardinal-jump="1">L · Impacto</button></li>
+        <li><button type="button" data-cardinal-jump="2">S · Solução</button></li>
+        <li><button type="button" data-cardinal-jump="3">O · Como Resolve</button></li>
+        <li><a href="#telas">Telas Reais</a></li>
         <li><a href="#diferenciais">Diferenciais</a></li>
         <li><a href="#equipe">Equipe</a></li>
       </ul>
@@ -41,185 +42,217 @@
     </div>
   </header>
 
-  <!-- HERO -->
   <main id="topo">
-    <section class="hero">
-      <div class="container hero-grid">
-        <div>
-          <div class="eyebrow">DC / UFRPE · Tecnologias na Educação 2026.2</div>
-          <h1>Retome o controle do seu <em>ritmo de estudo.</em></h1>
-          <p class="hero-sub">
-            O <b>Compasso Cognitivo</b> é um copiloto de aprendizagem autorregulada que cruza sinais do computador com visão computacional <b>100% local</b> — ajudando estudantes a identificar gatilhos de dispersão e construir autonomia real, sem enviar um único dado para a nuvem.
-          </p>
-          <div class="hero-actions">
-            <a class="btn btn-primary" href="#como-resolve">Entender como resolve ↓</a>
-            <a class="btn btn-ghost" href="#solucao">Explorar telas reais</a>
-          </div>
-          <div class="trust-strip">
-            <div class="trust-item">
-              <strong>0 bytes</strong>
-              <span>tráfego externo</span>
+    <!-- ===============================================================
+         HERO = JORNADA 3D INTERATIVA (BÚSSOLA + AMPULHETA EM TELA 1!)
+         =============================================================== -->
+    <section id="jornada" class="compass-journey" aria-label="Jornada interativa 3D nos 4 pontos cardeais">
+      <div class="journey-sticky">
+        <div class="container journey-grid">
+          <!-- COLUNA ESQUERDA: TÍTULO EDITORIAL + OS 4 CAPÍTULOS CARDEAIS -->
+          <div class="chapters-col">
+            <div class="hero-kicker-bar">
+              <span class="eyebrow">DC / UFRPE · Tecnologias na Educação 2026.2 · 100% Local</span>
+              <h1 class="hero-compact-title">Domine o ritmo do seu <em>foco real.</em></h1>
             </div>
-            <div class="trust-item">
-              <strong>28,8 MB</strong>
-              <span>RAM em 2º plano</span>
-            </div>
-            <div class="trust-item">
-              <strong>0,03%</strong>
-              <span>CPU média (1 Hz)</span>
-            </div>
-            <div class="trust-item">
-              <strong>39 / 39</strong>
-              <span>testes Win &amp; Mac</span>
-            </div>
-          </div>
-        </div>
 
-        <div class="hero-visual">
-          <div class="hero-frame">
-            <img src="./assets/screen-estudo.png" alt="Interface real do Compasso Cognitivo 4.2 PRO">
+            <div class="chapter-stack">
+
+              <!-- NORTE (0°): QUAL É O PROBLEMA -->
+              <article class="cardinal-chapter is-active" data-chapter="0">
+                <span class="ch-pill">N · 000° NORTE · QUAL É O PROBLEMA</span>
+                <h2>A Ilusão de Foco e o ciclo da <em>fuga invisível</em></h2>
+                <p class="ch-lead">
+                  Estudar no computador coloca a tarefa principal a um clique de redes sociais e vídeos curtos. O estudante não percebe o <b>gatilho cognitivo</b> que dispara a fuga — e ferramentas comuns só punem com bloqueios ou enviam dados para a nuvem.
+                </p>
+                <div class="ch-cards stack-3">
+                  <div class="ch-card-row">
+                    <span class="num">01</span>
+                    <div>
+                      <strong>Travamento ou fadiga invisível</strong>
+                      <p>Um bug no código, PDF denso ou exercício difícil eleva a carga mental e derruba a postura sem aviso.</p>
+                    </div>
+                  </div>
+                  <div class="ch-card-row gold">
+                    <span class="num">02</span>
+                    <div>
+                      <strong>Os "2 segundos" no celular ou outra aba</strong>
+                      <p>O cérebro busca alívio imediato no WhatsApp, Instagram ou YouTube Shorts no piloto automático.</p>
+                    </div>
+                  </div>
+                  <div class="ch-card-row">
+                    <span class="num">03</span>
+                    <div>
+                      <strong>Resíduo de Atenção (Leroy, 2009)</strong>
+                      <p>Mesmo voltando à tela, parte da mente fica presa na distração — e 2 minutos viram 40 minutos perdidos.</p>
+                    </div>
+                  </div>
+                </div>
+              </article>
+
+              <!-- LESTE (90°): QUEM SOFRE & IMPACTO NA VIDA -->
+              <article class="cardinal-chapter" data-chapter="1">
+                <span class="ch-pill leste">L · 090° LESTE · QUEM SOFRE &amp; IMPACTO NA VIDA</span>
+                <h2>Quem aprende na tela paga um <em>preço silencioso</em></h2>
+                <p class="ch-lead">
+                  Atinge <b>universitários de Computação/STEM</b>, <b>estudantes de TCC e provas</b>, <b>vestibulandos autodidatas</b> e <b>jovens devs remotos</b> — pessoas que dividem estudo, aulas online e lazer no mesmo computador.
+                </p>
+                <div class="ch-cards">
+                  <div class="ch-card">
+                    <strong>⏱ ~23 min perdidos por interrupção</strong>
+                    <p>Cada quebra de contexto fragmenta a memória de trabalho e impede foco profundo.</p>
+                    <span class="cite">Leroy (2009) · Mark et al. (CHI)</span>
+                  </div>
+                  <div class="ch-card">
+                    <strong>🧠 Queda real de retenção</strong>
+                    <p>Trocas rápidas saturam a carga cognitiva e transformam horas de leitura em esquecimento.</p>
+                    <span class="cite">Sweller (1988) · Dunlosky (2013)</span>
+                  </div>
+                  <div class="ch-card">
+                    <strong>😮‍💨 Exaustão sem avanço</strong>
+                    <p>4h "na frente do PC" rendendo 40 min úteis geram madrugada, fadiga ocular e burnout.</p>
+                    <span class="cite">Albulescu et al. (2022, PLOS ONE)</span>
+                  </div>
+                  <div class="ch-card">
+                    <strong>💔 Falsa culpa &amp; atraso acadêmico</strong>
+                    <p>Sem ferramentas de autorregulação, o aluno acha que o defeito é "falta de disciplina".</p>
+                    <span class="cite">Zimmerman (2002)</span>
+                  </div>
+                </div>
+              </article>
+
+              <!-- SUL (180°): QUAL É A SOLUÇÃO -->
+              <article class="cardinal-chapter" data-chapter="2">
+                <span class="ch-pill sul">S · 180° SUL · QUAL É A SOLUÇÃO</span>
+                <h2>Compasso Cognitivo: copiloto científico <em>100% local</em></h2>
+                <p class="ch-lead">
+                  Uma aplicação desktop gratuita para <b>Windows e macOS</b> que já nasce pré-configurada: liga com o sistema, observa em 2º plano com <b>visão contínua Eco-FPS</b> e educa sem vigiar nem subir dados para nuvem.
+                </p>
+                <div class="ch-cards">
+                  <div class="ch-card">
+                    <strong>👁 Visão Contínua (478 pts · Eco-FPS)</strong>
+                    <p>Permanece mapeando olhar, postura e celular mesmo ao fechar o painel (7 → 2 → 1 FPS), sem gravar vídeo.</p>
+                  </div>
+                  <div class="ch-card">
+                    <strong>🧭 Relógio Nativo na Área de Trabalho</strong>
+                    <p>Translúcido, sem quadro e nunca cobre suas janelas — revela Mentor, Voz, Respiração e Câmera no hover.</p>
+                  </div>
+                  <div class="ch-card">
+                    <strong>🔇 Contexto de Abas &amp; Smart Pause</strong>
+                    <p>Diferencia aula no YouTube de Shorts e pausa avisos + libera webcam em reuniões (Meet, Zoom, Teams).</p>
+                  </div>
+                  <div class="ch-card">
+                    <strong>🔒 Privacidade Radical + Leveza</strong>
+                    <p>0 bytes externos, sem keylogger, banco SQLite local (656 KB/h) e apenas 28,8 MB de RAM / 0,03% CPU.</p>
+                  </div>
+                </div>
+              </article>
+
+              <!-- OESTE (270°): COMO RESOLVE NA PRÁTICA -->
+              <article class="cardinal-chapter" data-chapter="3">
+                <span class="ch-pill oeste">O · 270° OESTE · COMO RESOLVE NA PRÁTICA</span>
+                <h2>Da distração à autonomia em <em>4 passos contínuos</em></h2>
+                <p class="ch-lead">
+                  Em vez de punir com bloqueios rígidos, o Compasso fecha o ciclo de <b>Aprendizagem Autorregulada (Zimmerman)</b> com intervenções no momento certo (<b>JITAI</b>) e reduz o andaime conforme você evolui.
+                </p>
+                <div class="ch-cards stack-3">
+                  <div class="ch-card-row mint">
+                    <span class="num">01</span>
+                    <div>
+                      <strong>Detecta o gatilho real (Visão × Comportamento)</strong>
+                      <p>Cruza alternância de janelas e título da aba com postura, fadiga e olhar no celular (&gt;7s sem digitar).</p>
+                    </div>
+                  </div>
+                  <div class="ch-card-row gold">
+                    <span class="num">02</span>
+                    <div>
+                      <strong>Explica o porquê + 4 Micro-Práticas (30–60s)</strong>
+                      <p><b>Respiração 4-4-4</b> (Albulescu), <b>Estacionar</b> (Leroy), <b>1 Hipótese</b> (Sweller) e <b>Recuperação Ativa</b> (Roediger).</p>
+                    </div>
+                  </div>
+                  <div class="ch-card-row mint">
+                    <span class="num">03</span>
+                    <div>
+                      <strong>Autorreflexão 1-clique &amp; Scaffolding Fading</strong>
+                      <p>Gera narrativa do dia, mede 14 dias de evolução e reduz alertas automaticamente conforme sua autonomia cresce.</p>
+                    </div>
+                  </div>
+                </div>
+              </article>
+
+            </div>
+
+            <div class="hero-bottom-bar">
+              <span class="scroll-cue">↓ Role para girar a Bússola nos 4 pontos cardeais</span>
+              <a class="btn btn-ghost btn-sm" href="#telas">Ver telas reais v4.2 PRO ↓</a>
+            </div>
           </div>
-          <div class="hero-widget-badge">
-            <img src="./assets/widget-hover.png" alt="Relógio translúcido nativo na Área de Trabalho">
-            <span>● WIDGET NA ÁREA DE TRABALHO</span>
+
+          <!-- COLUNA DIREITA: PALCO WEBGL 3D (BÚSSOLA + AMPULHETA DE RITMO) -->
+          <div class="stage-col">
+            <div class="c3d-shell">
+              <canvas id="compass3dCanvas" aria-label="Bússola 3D interativa com Ampulheta de Ritmo do Compasso Cognitivo"></canvas>
+
+              <div class="c3d-hud-top">
+                <div class="c3d-telemetry">
+                  <div id="hudAzimuth" class="c3d-azimuth">000° · NORTE</div>
+                  <div id="hudRhythmState" class="c3d-rhythm">ATENÇÃO FRAGMENTADA</div>
+                </div>
+                <div class="c3d-controls">
+                  <button type="button" id="flipHourglassBtn" class="c3d-ctrl-btn" title="Inverter a ampulheta 3D em 180°">↺ Inverter Ampulheta</button>
+                  <button type="button" id="pause3dBtn" class="c3d-ctrl-btn" aria-pressed="false">⏸ Pausar 3D</button>
+                </div>
+              </div>
+
+              <!-- Hotspot ativo que acende conforme a agulha trava no ponto cardeal -->
+              <div class="c3d-hotspot h-n is-active" data-hotspot="0"><i></i><span>N · O PROBLEMA</span></div>
+              <div class="c3d-hotspot h-l" data-hotspot="1"><i></i><span>L · IMPACTO NA VIDA</span></div>
+              <div class="c3d-hotspot h-s" data-hotspot="2"><i></i><span>S · A SOLUÇÃO</span></div>
+              <div class="c3d-hotspot h-o" data-hotspot="3"><i></i><span>O · RITMO 4-4-4 &amp; SRL</span></div>
+
+              <!-- Trilho interativo dos 4 Pontos Cardeais -->
+              <div class="c3d-rail-wrap">
+                <div class="c3d-rail-track"><div id="cardinalRailFill" class="c3d-rail-fill"></div></div>
+                <div class="c3d-rail-btns" role="tablist" aria-label="Pontos cardeais da bússola 3D">
+                  <button type="button" class="rail-btn is-active" data-cardinal-jump="0">N · Problema</button>
+                  <button type="button" class="rail-btn" data-cardinal-jump="1">L · Impacto</button>
+                  <button type="button" class="rail-btn" data-cardinal-jump="2">S · Solução</button>
+                  <button type="button" class="rail-btn" data-cardinal-jump="3">O · Resolve</button>
+                </div>
+              </div>
+            </div>
+            <div class="c3d-drag-hint">Arraste a Bússola 3D para rotacionar · Clique em <b>N · L · S · O</b> ou role · <span id="hudCardinalTag">01 · O PROBLEMA</span></div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- 1. QUAL É O PROBLEMA -->
-    <section id="problema">
+    <!-- FAIXA DE MÉTRICAS REAIS -->
+    <section class="trust-band" aria-label="Indicadores empíricos do Compasso Cognitivo">
       <div class="container">
-        <div class="section-head">
-          <div class="eyebrow">01 · Qual é o problema</div>
-          <h2>A Ilusão de Foco e o ciclo da <em>fuga invisível</em></h2>
-          <p class="lead">
-            Estudar no computador coloca a tarefa principal a um clique de distância de redes sociais, notificações e vídeos curtos. O problema não é apenas "se distrair": é <b>não perceber o gatilho cognitivo</b> que dispara a fuga de atenção e ficar preso num ciclo silencioso de retrabalho.
-          </p>
-        </div>
-
-        <div class="grid-3">
-          <article class="card problem-step">
-            <div class="step-num">ETAPA 01 · GATILHO</div>
-            <h3>Travamento ou fadiga invisível</h3>
-            <p>O estudante encontra um bug no código, um parágrafo denso no PDF ou um exercício difícil — a carga cognitiva sobe e a postura cai sem que ele perceba.</p>
-          </article>
-          <article class="card problem-step s2">
-            <div class="step-num">ETAPA 02 · FUGA DE "2 SEGUNDOS"</div>
-            <h3>O impulso automático do celular ou da aba</h3>
-            <p>Para aliviar o desconforto mental, a mão vai automaticamente ao smartphone ou abre uma nova aba (YouTube, WhatsApp, Instagram) "só por um segundo".</p>
-          </article>
-          <article class="card problem-step s3">
-            <div class="step-num">ETAPA 03 · RESÍDUO DE ATENÇÃO</div>
-            <h3>40 minutos perdidos e culpa no retorno</h3>
-            <p>Mesmo após fechar a distração, o cérebro retém <b>Resíduo de Atenção</b> (Leroy, 2009): o raciocínio lógico se quebra e a sessão inteira perde profundidade.</p>
-          </article>
-        </div>
-
-        <div class="callout-banner">
-          <div>
-            <strong>Por que as ferramentas atuais não resolvem a raiz do problema?</strong>
-            <p>Timers Pomodoro e bloqueadores rígidos punem ou travam sites sem ensinar o estudante a lidar com o gatilho. Já rastreadores corporativos (SaaS) cobram assinatura mensal em dólar e enviam a rotina privada do aluno para servidores na nuvem.</p>
-          </div>
-          <a class="btn btn-ghost btn-sm" href="#diferenciais" style="white-space:nowrap">Ver comparativo →</a>
+        <div class="trust-strip">
+          <div class="trust-item"><strong>0 bytes</strong><span>tráfego externo · 100% offline</span></div>
+          <div class="trust-item"><strong>28,8 MB</strong><span>RAM em 2º plano · Eco-FPS</span></div>
+          <div class="trust-item"><strong>0,03%</strong><span>CPU média de 1 núcleo</span></div>
+          <div class="trust-item"><strong>39 / 39</strong><span>testes Win &amp; macOS validados</span></div>
         </div>
       </div>
     </section>
 
-    <!-- 2. QUEM SOFRE COM ESSE PROBLEMA -->
-    <section id="publico">
+    <!-- TELAS REAIS + SIMULADOR DO MENTOR -->
+    <section id="telas" class="band">
       <div class="container">
         <div class="section-head">
-          <div class="eyebrow">02 · Quem sofre com esse problema</div>
-          <h2>Quem estuda, pesquisa e cria <em>diante de uma tela</em></h2>
+          <div class="eyebrow">Produto Real em Execução · v4.2 PRO</div>
+          <h2>Veja o Compasso funcionando na <em>prática real</em></h2>
           <p class="lead">
-            O problema atinge diretamente pessoas cuja aprendizagem e produção intelectual dependem de atenção sustentada no computador, mas que dividem o mesmo ambiente digital com lazer, mensagens e aulas online.
-          </p>
-        </div>
-
-        <div class="grid-4">
-          <article class="card">
-            <div class="persona-icon">💻</div>
-            <h3>Universitários de Computação &amp; STEM</h3>
-            <p>Alternam constantemente entre IDE, terminal, documentação e fóruns. Quando travam em um erro, fogem para o celular ou vídeos curtos.</p>
-            <div class="persona-pain">Dor central: quebra de raciocínio lógico e fuga no bug.</div>
-          </article>
-          <article class="card">
-            <div class="persona-icon">📚</div>
-            <h3>Estudantes em TCC, Artigos e Provas</h3>
-            <p>Precisam sustentar leitura profunda e escrita acadêmica por horas, mas caem na leitura passiva e na exaustão visual sem pausa adequada.</p>
-            <div class="persona-pain">Dor central: horas lendo com baixa retenção real.</div>
-          </article>
-          <article class="card">
-            <div class="persona-icon">🎯</div>
-            <h3>Vestibulandos &amp; Autodidatas</h3>
-            <p>Estudam sozinhos em casa usando videoaulas no YouTube, sujeitos a recomendações algorítmicas e sem acompanhamento pedagógico diário.</p>
-            <div class="persona-pain">Dor central: YouTube aula virando maratona de Shorts.</div>
-          </article>
-          <article class="card">
-            <div class="persona-icon">🧑‍💻</div>
-            <h3>Jovens Devs &amp; Estudantes Remotos</h3>
-            <p>Conciliam aulas síncronas (Meet/Zoom), projetos práticos e descanso no mesmo notebook — sentindo culpa quando ferramentas apitam na hora errada.</p>
-            <div class="persona-pain">Dor central: excesso de abas e ferramentas intrusivas.</div>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- 3. RELEVÂNCIA E IMPACTO NA VIDA -->
-    <section id="impacto">
-      <div class="container">
-        <div class="section-head">
-          <div class="eyebrow">03 · Quão relevante é o problema (impacto na vida)</div>
-          <h2>O custo real vai muito além dos <em>minutos no relógio</em></h2>
-          <p class="lead">
-            A fragmentação crônica da atenção compromete diretamente o desempenho acadêmico, a saúde mental e a autoconfiança do estudante. Evidências da psicologia cognitiva explicam a gravidade desse impacto:
-          </p>
-        </div>
-
-        <div class="grid-2">
-          <article class="card impact-card">
-            <div class="impact-stat">~23 min</div>
-            <h3>Custo cognitivo de cada interrupção</h3>
-            <p>Estudos sobre interrupção digital e <b>Resíduo de Atenção</b> mostram que alternar rapidamente entre a tarefa principal e mensagens ou redes sociais deixa parte da memória de trabalho presa na tela anterior — exigindo dezenas de minutos para recuperar foco profundo.</p>
-            <span class="impact-cite">Leroy (2009, OBHDP) · Mark, Gudith &amp; Klocke (CHI)</span>
-          </article>
-          <article class="card impact-card gold">
-            <div class="impact-stat">Sobrecarga</div>
-            <h3>Queda drástica de aprendizagem e retenção</h3>
-            <p>A <b>Teoria da Carga Cognitiva</b> demonstra que distrações e trocas excessivas consomem a capacidade limitada da memória de trabalho, impedindo que o conteúdo estudado seja consolidado na memória de longo prazo.</p>
-            <span class="impact-cite">Sweller (1988) · Dunlosky et al. (2013)</span>
-          </article>
-          <article class="card impact-card rose">
-            <div class="impact-stat">Exaustão</div>
-            <h3>Sensação de "estudei 4h e não rendi nada"</h3>
-            <p>Sem pausas restauradoras no momento certo nem consciência postural/ocular, o estudante acumula fadiga, estende o estudo pela madrugada, dorme mal e desenvolve ansiedade ligada ao próprio estudo.</p>
-            <span class="impact-cite">Albulescu et al. (2022, PLOS ONE) · Kaplan (1995)</span>
-          </article>
-          <article class="card impact-card mint">
-            <div class="impact-stat">Autoconfiança</div>
-            <h3>Atrasos, reprovações e falsa culpa individual</h3>
-            <p>Sem suporte à <b>Aprendizagem Autorregulada (SRL)</b>, o aluno interpreta a dispersão como "falta de disciplina", quando na verdade lhe faltam feedback imediato, estratégias metacognitivas e consciência dos próprios gatilhos.</p>
-            <span class="impact-cite">Zimmerman (2002, Theory Into Practice)</span>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- 4. QUAL É A SOLUÇÃO -->
-    <section id="solucao">
-      <div class="container">
-        <div class="section-head">
-          <div class="eyebrow">04 · Qual é a solução</div>
-          <h2>Conheça o <em>Compasso Cognitivo</em></h2>
-          <p class="lead">
-            Uma aplicação desktop gratuita, multiplataforma (Windows e macOS) e <b>100% local</b> que une telemetria inteligente de contexto, visão computacional contínua em modo Eco-FPS e um <b>Mentor Científico (SRL + JITAI)</b> — pré-configurada para trabalhar em segundo plano com esforço mínimo do estudante.
+            Nada de mockup fictício: explore as capturas reais da versão 4.2 PRO em execução no Windows 11 e macOS e teste abaixo como o Mentor Científico reage a cada gatilho.
           </p>
         </div>
 
         <div class="showcase-shell">
           <div class="showcase-tabs" role="tablist" aria-label="Telas reais do Compasso Cognitivo">
-            <button type="button" class="tab-btn active" data-screen="estudo">1. Estudo &amp; Visão Local</button>
+            <button type="button" class="tab-btn active" data-screen="estudo">1. Estudo &amp; Visão Contínua</button>
             <button type="button" class="tab-btn" data-screen="melhoria">2. Gatilhos &amp; Como Evitar</button>
             <button type="button" class="tab-btn" data-screen="desempenho">3. Desempenho &amp; SRL</button>
             <button type="button" class="tab-btn" data-screen="widget">4. Widget na Área de Trabalho</button>
@@ -241,49 +274,13 @@
             </div>
           </div>
         </div>
-      </div>
-    </section>
-
-    <!-- 5. COMO ELA RESOLVE O PROBLEMA -->
-    <section id="como-resolve">
-      <div class="container">
-        <div class="section-head">
-          <div class="eyebrow">05 · Como a solução resolve o problema</div>
-          <h2>Da vigilância passiva à <em>reeducação metacognitiva</em></h2>
-          <p class="lead">
-            Em vez de bloquear sites à força ou mostrar gráficos frios, o Compasso fecha o ciclo completo da <b>Aprendizagem Autorregulada de Zimmerman (2002)</b> na rotina real do computador em 4 passos contínuos:
-          </p>
-        </div>
-
-        <div class="pipeline">
-          <article class="card pipe-card">
-            <div class="pipe-idx">01</div>
-            <h3>Observação silenciosa zero-esforço</h3>
-            <p>Sobe automaticamente com o Windows/macOS, vive num relógio translúcido na Área de Trabalho e respeita aulas (Smart Pause) e lazer sem culpa.</p>
-          </article>
-          <article class="card pipe-card">
-            <div class="pipe-idx">02</div>
-            <h3>Fusão multimodal 100% local</h3>
-            <p>Cruza trocas de janela, título da aba e cadência com 478 pontos faciais/posturais (Eco-FPS de 7 → 2 → 1 FPS) para detectar fadiga, postura e olhar no celular.</p>
-          </article>
-          <article class="card pipe-card">
-            <div class="pipe-idx">03</div>
-            <h3>Intervenção JITAI + 4 Micro-Práticas</h3>
-            <p>Quando detecta um gatilho real, explica o <b>porquê científico</b> e oferece uma micro-prática guiada de 30–60s em 1 clique — além de voz em português e IA local opcional.</p>
-          </article>
-          <article class="card pipe-card">
-            <div class="pipe-idx">04</div>
-            <h3>Autorreflexão &amp; Scaffolding Fading</h3>
-            <p>Gera a narrativa automática do dia, registra reflexão em 1 clique e reduz gradualmente os alertas conforme a autonomia do aluno cresce ao longo de 14 dias.</p>
-          </article>
-        </div>
 
         <!-- SIMULADOR INTERATIVO DO MENTOR CIENTÍFICO -->
         <div class="mentor-demo">
           <div class="mentor-demo-head">
             <div>
-              <div class="eyebrow" style="margin-bottom:4px">Experimente na prática</div>
-              <h3 style="font-size:22px; color:var(--ivory)">Veja como o Mentor Científico responde a cada gatilho real:</h3>
+              <div class="eyebrow" style="margin-bottom:4px">Simulador do Mentor Científico</div>
+              <h3 style="font-size:21px; color:var(--ivory)">Clique em um gatilho real para testar a intervenção JITAI:</h3>
             </div>
             <div class="mentor-pills" role="group" aria-label="Cenários do Mentor Científico">
               <button type="button" class="mentor-btn active" data-mentor="fatigue">😮‍💨 Fadiga sustentada</button>
@@ -295,7 +292,7 @@
 
           <div class="mentor-output">
             <div>
-              <span id="mBadge" class="mentor-badge">SINAL MULTIMODAL DETECTADO</span>
+              <span id="mBadge" class="mentor-badge">SINAL: FADIGA SUSTENTADA (VISÃO + RITMO)</span>
               <h4 id="mTitle">Fadiga elevada após foco contínuo</h4>
               <p id="mExplain">O Compasso detectou ~42 min contínuos de esforço sem micro-pausa, queda de postura e piscadas lentas. Em vez de esperar o esgotamento, ele sugere uma restauração curta antes do retrabalho.</p>
             </div>
@@ -303,21 +300,21 @@
               <small id="mPracTime">MICRO-PRÁTICA GUIADA · 60 SEGUNDOS</small>
               <strong id="mPracTitle">Respiração &amp; Micro-Pausa Alba (4-4-4)</strong>
               <p id="mPracDesc" style="font-size:13.5px; color:#c8d6d0">Protocolo visual de respiração 4-4-4 + relaxamento ocular (20-20-20) para restaurar a atenção dirigida sem culpa.</p>
-              <div id="mCite" class="cite-line">Base: Albulescu et al. (2022, PLOS ONE) · Kaplan (1995)</div>
+              <div id="mCite" class="cite-line">Base: Albulescu et al. (2022, PLOS ONE) · Kaplan (1995 — ART)</div>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- 6. DIFERENCIAIS & BENCHMARK -->
-    <section id="diferenciais">
+    <!-- DIFERENCIAIS & BENCHMARK -->
+    <section id="diferenciais" class="band" style="padding-top:20px">
       <div class="container">
         <div class="section-head">
-          <div class="eyebrow">06 · Diferenciais &amp; Desempenho Comprovado</div>
+          <div class="eyebrow">Diferenciais &amp; Benchmark Empírico</div>
           <h2>Único na interseção de <em>4 silos do mercado</em></h2>
           <p class="lead">
-            Enquanto concorrentes atuam isoladamente em rastreamento pago na nuvem, timers físicos, scripts de webcam sem pedagogia ou plataformas fechadas de laboratório, o Compasso entrega a solução completa no dia a dia real do estudante.
+            Enquanto o mercado se divide entre trackers pagos na nuvem, timers físicos, scripts isolados de webcam ou sistemas fechados de laboratório, o Compasso reúne os 9 requisitos-chave de forma 100% local e gratuita.
           </p>
         </div>
 
@@ -369,66 +366,46 @@
         </div>
 
         <div class="bench-strip">
-          <div class="bench-kpi">
-            <span>RAM Backend</span>
-            <strong>28,8 MB</strong>
-            <small>49 MB c/ Widget nativo</small>
-          </div>
-          <div class="bench-kpi">
-            <span>CPU em 2º Plano</span>
-            <strong>0,03%</strong>
-            <small>de 1 núcleo (coleta 1 Hz)</small>
-          </div>
-          <div class="bench-kpi">
-            <span>Ciclo de Coleta</span>
-            <strong>0,52 ms</strong>
-            <small>p95: 0,70 ms · Boot 75 ms</small>
-          </div>
-          <div class="bench-kpi">
-            <span>Banco SQLite (1h)</span>
-            <strong>656 KB</strong>
-            <small>3.600 amostras (~5 MB/8h)</small>
-          </div>
-          <div class="bench-kpi">
-            <span>Qualidade</span>
-            <strong>39 / 39</strong>
-            <small>testes Win 11 &amp; macOS</small>
-          </div>
+          <div class="bench-kpi"><span>RAM Backend</span><strong>28,8 MB</strong><small>49 MB c/ Widget nativo</small></div>
+          <div class="bench-kpi"><span>CPU em 2º Plano</span><strong>0,03%</strong><small>de 1 núcleo (coleta 1 Hz)</small></div>
+          <div class="bench-kpi"><span>Ciclo de Coleta</span><strong>0,52 ms</strong><small>p95: 0,70 ms · Boot 75 ms</small></div>
+          <div class="bench-kpi"><span>SQLite (1h)</span><strong>656 KB</strong><small>3.600 amostras (~5 MB/8h)</small></div>
+          <div class="bench-kpi"><span>Testes</span><strong>39 / 39</strong><small>passando Win 11 &amp; macOS</small></div>
         </div>
       </div>
     </section>
 
-    <!-- 7. EQUIPE & CTA -->
-    <section id="equipe">
+    <!-- EQUIPE & CTA -->
+    <section id="equipe" class="band" style="padding-top:20px">
       <div class="container">
         <div class="section-head">
-          <div class="eyebrow">07 · Organização &amp; Equipe</div>
+          <div class="eyebrow">Organização &amp; Equipe</div>
           <h2>Desenvolvido no <em>Departamento de Computação · UFRPE</em></h2>
           <p class="lead">
-            Projeto desenvolvido na disciplina de <b>Tecnologias na Educação (2026.2)</b>, sob orientação do <b>Prof. Lucas Silva Figueiredo</b> — unindo Engenharia de Software, Visão Computacional local e Ciência da Aprendizagem.
+            Disciplina de <b>Tecnologias na Educação (2026.2)</b>, sob orientação do <b>Prof. Lucas Silva Figueiredo</b> — unindo Engenharia de Software, Visão Computacional local e Ciência da Aprendizagem.
           </p>
         </div>
 
         <div class="grid-4">
-          <article class="card team-card">
+          <article class="card">
             <div class="avatar">JA</div>
             <h3>José Albérico</h3>
             <p>Rocha da Silva</p>
             <div class="team-role">Grupo Zeta · DC / UFRPE</div>
           </article>
-          <article class="card team-card">
+          <article class="card">
             <div class="avatar">IA</div>
             <h3>Igor Alexandre</h3>
             <p>da Silva Santos</p>
             <div class="team-role">Grupo Zeta · DC / UFRPE</div>
           </article>
-          <article class="card team-card">
+          <article class="card">
             <div class="avatar">LE</div>
             <h3>Luis Eduardo</h3>
             <p>Tavares Gomes da Silva</p>
             <div class="team-role">Grupo Zeta · DC / UFRPE</div>
           </article>
-          <article class="card team-card">
+          <article class="card">
             <div class="avatar">CL</div>
             <h3>Cauã Lira</h3>
             <p>da Cunha Lira</p>
@@ -440,9 +417,9 @@
           <div class="eyebrow" style="justify-content:center">Pronto para testar em 1 clique</div>
           <h2>Privacidade radical. Ciência real. <em>Zero esforço.</em></h2>
           <p>O Compasso Cognitivo 4.2 PRO roda 100% localmente no seu computador (Windows 11 e macOS), sem mensalidade, sem keylogger e sem gravar nenhum vídeo.</p>
-          <div class="hero-actions" style="justify-content:center; margin-bottom:0">
+          <div class="hero-actions" style="margin-bottom:0">
             <a class="btn btn-primary" href="https://github.com/grupo-zeta/prob-tech-fit-cp01" target="_blank" rel="noopener">Acessar Repositório &amp; Instalador ↗</a>
-            <a class="btn btn-ghost" href="#topo">Voltar ao topo ↑</a>
+            <a class="btn btn-ghost" href="#jornada">Voltar à Bússola 3D ↑</a>
           </div>
         </div>
       </div>
@@ -462,6 +439,9 @@
     </div>
   </footer>
 
+  <!-- Three.js local (zero CORS em file:/// e instantâneo no GitHub Pages / Netlify) -->
+  <script src="./assets/three.min.js"></script>
+  <script src="./compass-3d.js"></script>
   <script>
     (function () {
       const SCREENS = {
@@ -515,20 +495,21 @@
       const sTitle = document.getElementById('showcaseTitle');
       const sDesc = document.getElementById('showcaseDesc');
       const sList = document.getElementById('showcaseList');
-      document.querySelectorAll('.tab-btn').forEach(btn => {
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           const data = SCREENS[btn.dataset.screen];
           if (!data) return;
-          document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+          document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
           sImg.src = data.img;
           sTitle.textContent = data.title;
           sDesc.textContent = data.desc;
-          sList.innerHTML = data.items.map(t => `<li>${t}</li>`).join('');
+          sList.innerHTML = data.items.map((t) => `<li>${t}</li>`).join('');
         });
       });
 
       const MENTOR = {
         fatigue: {
+          color: 0x6be2b2,
           badge: 'SINAL: FADIGA SUSTENTADA (VISÃO + RITMO)',
           title: 'Fadiga elevada após foco contínuo',
           explain: 'O Compasso detectou ~42 min contínuos de esforço sem micro-pausa, queda de postura e piscadas lentas. Em vez de esperar o esgotamento, ele sugere uma restauração curta antes do retrabalho.',
@@ -538,6 +519,7 @@
           cite: 'Base: Albulescu et al. (2022, PLOS ONE) · Kaplan (1995 — ART)',
         },
         tabs: {
+          color: 0xe8c79b,
           badge: 'SINAL: FRAGMENTAÇÃO (18+ TROCAS / 10 MIN)',
           title: 'Atenção fragmentada entre abas',
           explain: 'Foram detectadas alternâncias rápidas entre editor, navegador e mensageiros. Cada troca deixa Resíduo de Atenção preso na tela anterior, reduzindo a velocidade na tarefa principal.',
@@ -547,6 +529,7 @@
           cite: 'Base: Leroy (2009, OBHDP — Attention Residue) · Efeito Zeigarnik',
         },
         stuck: {
+          color: 0xea6d36,
           badge: 'SINAL: TRAVAMENTO / OLHAR NO CELULAR (>7s)',
           title: 'Fuga cognitiva detectada ao travar',
           explain: 'O sistema notou pausa de digitação na IDE seguida de olhar prolongado abaixo da tela (anti-celular) ou ida a rede social. A sobrecarga no problema disparou a busca por alívio.',
@@ -556,6 +539,7 @@
           cite: 'Base: Sweller (1988 — Carga Cognitiva) · Zimmerman (2002)',
         },
         recall: {
+          color: 0xffd18a,
           badge: 'SINAL: RETORNO AO ESTUDO APÓS PAUSA (>5 MIN)',
           title: 'Retomada com consolidação ativa',
           explain: 'Ao voltar para seu material de leitura ou código após uma pausa, reler passivamente cria falsa sensação de domínio. O Mentor aproveita a retomada para fortalecer a memória.',
@@ -566,11 +550,11 @@
         },
       };
 
-      document.querySelectorAll('.mentor-btn').forEach(btn => {
+      document.querySelectorAll('.mentor-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           const d = MENTOR[btn.dataset.mentor];
           if (!d) return;
-          document.querySelectorAll('.mentor-btn').forEach(b => b.classList.toggle('active', b === btn));
+          document.querySelectorAll('.mentor-btn').forEach((b) => b.classList.toggle('active', b === btn));
           document.getElementById('mBadge').textContent = d.badge;
           document.getElementById('mTitle').textContent = d.title;
           document.getElementById('mExplain').textContent = d.explain;
@@ -578,6 +562,7 @@
           document.getElementById('mPracTitle').textContent = d.prac;
           document.getElementById('mPracDesc').textContent = d.pdesc;
           document.getElementById('mCite').textContent = d.cite;
+          window.Compasso3D?.pulseAccent?.(d.color);
         });
       });
     })();
