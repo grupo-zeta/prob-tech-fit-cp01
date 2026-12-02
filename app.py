@@ -232,6 +232,17 @@ class Store:
               id INTEGER PRIMARY KEY, ts TEXT, day TEXT, session_id INTEGER,
               mood TEXT DEFAULT 'flow', text TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS alert_feedback(
+              id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, alert_id TEXT,
+              protocol TEXT, title TEXT, message TEXT, accurate INTEGER NOT NULL,
+              note TEXT DEFAULT '', source TEXT DEFAULT 'panel'
+            );
+            CREATE TABLE IF NOT EXISTS pilot_survey(
+              id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, first_run_ts REAL,
+              elapsed_seconds REAL, rating INTEGER, usefulness INTEGER,
+              intrusiveness INTEGER, accuracy_perception INTEGER,
+              comment TEXT DEFAULT '', platform TEXT DEFAULT '', app_version TEXT DEFAULT '4.2.0'
+            );
         ''')
         columns = {r[1] for r in self.db.execute('PRAGMA table_info(samples)')}
         missing = {name: kind for name, kind in SAMPLE_EXTENSIONS.items() if name not in columns}
@@ -268,6 +279,12 @@ class Store:
             last_eval=0.0, last_fired={}, switch_times=[], work_streak_sec=0.0,
             away_sec=0.0, last_app='', pending=None, notify_os=False, phone_down_sec=0.0,
         )
+        self.pending_alert_feedback = None
+        first_run = self._load_setting_json('pilot_first_run_ts', None)
+        if not isinstance(first_run, (int, float)) or first_run <= 0:
+            first_run = float(time.time())
+            self._save_setting_json('pilot_first_run_ts', first_run)
+        self.pilot_first_run_ts = float(first_run)
         self.vision_daemon = None
         self.vision_state = dict(
             enabled=self._load_setting_json('vision_enabled', True),
@@ -486,6 +503,220 @@ class Store:
             self.bg_mentor['pending'] = None
             return dict(ok=True)
 
+    def register_alert_for_feedback(self, protocol, title, message, alert_id=None, source='background'):
+        with self.lock:
+            aid = str(alert_id or f'al_{int(time.time() * 1000)}')[:64]
+            proto = str(protocol or 'general').strip()[:40]
+            self.pending_alert_feedback = dict(
+                id=aid,
+                ts=self.now(),
+                protocol=proto,
+                title=clean_monitor_text(title or 'Compasso · Análise')[:140],
+                message=clean_monitor_text(message or '')[:320],
+                source=str(source or 'background')[:32],
+            )
+            return dict(self.pending_alert_feedback)
+
+    def dismiss_pending_alert_feedback(self, alert_id=None):
+        with self.lock:
+            cur = self.pending_alert_feedback
+            if cur and (not alert_id or str(cur.get('id')) == str(alert_id)):
+                self.pending_alert_feedback = None
+            return dict(ok=True)
+
+    @staticmethod
+    def pilot_survey_threshold_seconds():
+        raw = os.environ.get('COMPASSO_PILOT_SURVEY_SECONDS')
+        if raw:
+            try:
+                val = int(raw)
+                if val >= 5:
+                    return val
+            except ValueError:
+                pass
+        return 3600
+
+    def pilot_feedback_status(self, now_epoch=None):
+        now_ep = float(time.time() if now_epoch is None else now_epoch)
+        threshold = self.pilot_survey_threshold_seconds()
+        with self.lock:
+            elapsed = max(0.0, now_ep - float(self.pilot_first_run_ts or now_ep))
+            completed = bool(self._load_setting_json('pilot_survey_completed', False))
+            dismissed = bool(self._load_setting_json('pilot_survey_dismissed', False))
+            snooze_until = float(self._load_setting_json('pilot_survey_snooze_until', 0.0) or 0.0)
+            due = (elapsed >= threshold) and (not completed) and (not dismissed) and (now_ep >= snooze_until)
+            fb_rows = [dict(r) for r in self.db.execute(
+                'SELECT id, ts, alert_id, protocol, title, message, accurate, note, source '
+                'FROM alert_feedback ORDER BY id DESC LIMIT 200'
+            )]
+            surveys = [dict(r) for r in self.db.execute(
+                'SELECT id, ts, first_run_ts, elapsed_seconds, rating, usefulness, intrusiveness, '
+                'accuracy_perception, comment, platform, app_version '
+                'FROM pilot_survey ORDER BY id DESC LIMIT 20'
+            )]
+            hits = sum(1 for r in fb_rows if int(r.get('accurate') or 0) == 1)
+            misses = sum(1 for r in fb_rows if int(r.get('accurate') or 0) == 0)
+            total = hits + misses
+            by_proto = {}
+            for r in fb_rows:
+                p = r.get('protocol') or 'general'
+                entry = by_proto.setdefault(p, dict(hits=0, misses=0, total=0))
+                if int(r.get('accurate') or 0) == 1:
+                    entry['hits'] += 1
+                else:
+                    entry['misses'] += 1
+                entry['total'] += 1
+            for entry in by_proto.values():
+                entry['accuracy_pct'] = round(100 * entry['hits'] / entry['total']) if entry['total'] else None
+            pending = dict(self.pending_alert_feedback) if self.pending_alert_feedback else None
+            return dict(
+                first_run_ts=self.pilot_first_run_ts,
+                elapsed_seconds=round(elapsed, 1),
+                elapsed_minutes=round(elapsed / 60.0, 1),
+                survey_threshold_seconds=threshold,
+                remaining_seconds=max(0, round(threshold - elapsed)),
+                survey_due=due,
+                survey_completed=completed,
+                survey_dismissed=dismissed,
+                survey_snooze_until=snooze_until,
+                survey_count=len(surveys),
+                latest_survey=surveys[0] if surveys else None,
+                pending_alert=pending,
+                accuracy=dict(
+                    total=total,
+                    hits=hits,
+                    misses=misses,
+                    accuracy_pct=round(100 * hits / total) if total else None,
+                    by_protocol=by_proto,
+                    recent=fb_rows[:12],
+                ),
+            )
+
+    def record_alert_feedback(self, data):
+        payload = data or {}
+        if 'accurate' not in payload:
+            raise ValueError('Informe se a análise acertou (accurate: true/false).')
+        accurate = 1 if bool(payload.get('accurate')) else 0
+        with self.lock:
+            cur = self.pending_alert_feedback or {}
+            alert_id = str(payload.get('alert_id') or cur.get('id') or f'al_{int(time.time() * 1000)}')[:64]
+            protocol = str(payload.get('protocol') or cur.get('protocol') or 'general').strip()[:40]
+            if protocol not in ('fatigue', 'fragmentation', 'stuck', 'recall', 'smartphone', 'posture', 'object_alert', 'general'):
+                protocol = 'general'
+            title = clean_monitor_text(payload.get('title') or cur.get('title') or 'Compasso · Alerta')[:140]
+            message = clean_monitor_text(payload.get('message') or cur.get('message') or '')[:320]
+            note = clean_monitor_text(payload.get('note') or '')[:400]
+            source = str(payload.get('source') or cur.get('source') or 'panel').strip()[:32]
+            ts_now = self.now()
+            self.db.execute(
+                'INSERT INTO alert_feedback(ts, alert_id, protocol, title, message, accurate, note, source) '
+                'VALUES(?,?,?,?,?,?,?,?)',
+                (ts_now, alert_id, protocol, title, message, accurate, note, source),
+            )
+            # Sincroniza com a auto-calibração científica (intervention_feedback)
+            mentor_proto = protocol if protocol in ('fatigue', 'fragmentation', 'stuck', 'recall', 'general') else (
+                'stuck' if protocol in ('smartphone', 'object_alert') else 'fatigue' if protocol == 'posture' else 'general'
+            )
+            self.db.execute(
+                'INSERT INTO intervention_feedback(ts, protocol, trigger_key, rating, note, practice_completed, persona) '
+                'VALUES(?,?,?,?,?,?,?)',
+                (
+                    ts_now,
+                    mentor_proto,
+                    f'alert:{protocol}',
+                    'helpful' if accurate else 'dismiss',
+                    note or (f'Acertou: {title}' if accurate else f'Errou: {title}'),
+                    0,
+                    f'pilot:{source}',
+                ),
+            )
+            self.db.commit()
+            if cur and (not payload.get('alert_id') or str(cur.get('id')) == str(alert_id)):
+                self.pending_alert_feedback = None
+            self.bg_mentor['pending'] = None
+            self.report_cache = None
+            ms = self.mentor_stats()
+            return dict(
+                ok=True,
+                accurate=bool(accurate),
+                pilot_feedback=self.pilot_feedback_status(),
+                mentor_stats={k: v for k, v in ms.items() if k != 'today_rows'},
+            )
+
+    def record_pilot_survey(self, data, now_epoch=None):
+        payload = data or {}
+        now_ep = float(time.time() if now_epoch is None else now_epoch)
+        action = str(payload.get('action') or 'submit').strip().lower()
+        with self.lock:
+            if action == 'snooze':
+                minutes = max(5, min(180, int(payload.get('minutes') or 30)))
+                self._save_setting_json('pilot_survey_snooze_until', now_ep + minutes * 60.0)
+                return dict(ok=True, action='snooze', pilot_feedback=self.pilot_feedback_status(now_ep))
+            if action == 'dismiss':
+                self._save_setting_json('pilot_survey_dismissed', True)
+                return dict(ok=True, action='dismiss', pilot_feedback=self.pilot_feedback_status(now_ep))
+
+            def _score(key, default=None):
+                val = payload.get(key)
+                if val is None or val == '':
+                    return default
+                iv = int(val)
+                if not 1 <= iv <= 5:
+                    raise ValueError(f'Nota inválida para {key} (use de 1 a 5).')
+                return iv
+
+            rating = _score('rating')
+            if rating is None:
+                raise ValueError('Selecione uma nota geral de 1 a 5.')
+            usefulness = _score('usefulness', rating)
+            intrusiveness = _score('intrusiveness', 4)
+            accuracy_perception = _score('accuracy_perception', usefulness)
+            comment = clean_monitor_text(payload.get('comment') or '')[:1000]
+            elapsed = max(0.0, now_ep - float(self.pilot_first_run_ts or now_ep))
+            self.db.execute(
+                'INSERT INTO pilot_survey(ts, first_run_ts, elapsed_seconds, rating, usefulness, '
+                'intrusiveness, accuracy_perception, comment, platform, app_version) '
+                'VALUES(?,?,?,?,?,?,?,?,?,?)',
+                (
+                    self.now(), self.pilot_first_run_ts, round(elapsed, 1),
+                    rating, usefulness, intrusiveness, accuracy_perception,
+                    comment, get_platform_id(), '4.2.0',
+                ),
+            )
+            self._save_setting_json('pilot_survey_completed', True)
+            self._save_setting_json('pilot_survey_dismissed', False)
+            self._save_setting_json('pilot_survey_snooze_until', 0.0)
+            self.db.commit()
+            return dict(ok=True, action='submit', pilot_feedback=self.pilot_feedback_status(now_ep))
+
+    def pilot_export_payload(self):
+        with self.lock:
+            pf = self.pilot_feedback_status()
+            ms = self.mentor_stats()
+            fb_rows = [dict(r) for r in self.db.execute(
+                'SELECT id, ts, alert_id, protocol, title, message, accurate, note, source '
+                'FROM alert_feedback ORDER BY id ASC'
+            )]
+            surveys = [dict(r) for r in self.db.execute(
+                'SELECT id, ts, first_run_ts, elapsed_seconds, rating, usefulness, intrusiveness, '
+                'accuracy_perception, comment, platform, app_version '
+                'FROM pilot_survey ORDER BY id ASC'
+            )]
+            return dict(
+                format='compasso-pilot-v1',
+                exported=self.now(),
+                app_version='4.2.0',
+                platform=get_platform_id(),
+                os_label=get_os_label(),
+                privacy_note='Exportacao de piloto sem titulos de janelas ou capturas de tela.',
+                elapsed_minutes=pf['elapsed_minutes'],
+                accuracy_summary={k: v for k, v in pf['accuracy'].items() if k != 'recent'},
+                mentor_stats={k: v for k, v in ms.items() if k not in ('today_rows', 'recent_notes')},
+                autonomy=self.autonomy_profile(),
+                alert_feedback=fb_rows,
+                pilot_surveys=surveys,
+            )
+
     @staticmethod
     def now():
         return D.datetime.now().astimezone().isoformat(timespec='seconds')
@@ -556,6 +787,12 @@ class Store:
                 from_context=st['last_work_title'] or 'Sessão ativa',
                 to_context=f'Objeto ({label})', seconds=20,
             )
+            self.register_alert_for_feedback(
+                protocol='object_alert',
+                title=self.coaching['title'],
+                message=self.coaching['message'],
+                source='camera',
+            )
         elif role == 'work' and st['seconds'] >= 300 and now - self.flow_cooldown > 600:
             self.flow_cooldown = now
             mins = max(5, round(st['seconds'] / 60))
@@ -570,13 +807,22 @@ class Store:
     def _fire_bg_intervention(self, now, protocol, title, message, cite):
         bm = self.bg_mentor
         bm['last_fired'][protocol] = now
+        aid = f'bg_{int(time.time() * 1000)}'
         bm['pending'] = dict(
             id=int(time.time()),
+            alert_id=aid,
             ts=self.now(),
             protocol=protocol,
             title=title,
             message=message,
             cite=cite,
+            source='background',
+        )
+        self.register_alert_for_feedback(
+            protocol=protocol,
+            title=title,
+            message=message,
+            alert_id=aid,
             source='background',
         )
         if bm.get('notify_os') and (now - self.last_native_notify >= 180):
@@ -1180,6 +1426,7 @@ class Store:
                 vision_daemon=self.vision_daemon_status(),
                 coaching=self.coaching, mentor_stats={k: v for k, v in ms.items() if k != 'today_rows'},
                 pending_intervention=self.bg_mentor.get('pending'),
+                pilot_feedback=self.pilot_feedback_status(),
                 autonomy=self.report_cache[2].get('autonomy'),
                 window_mode=_WINDOW_STATE['mode'], window_maximized=_WINDOW_STATE['maximized'], tray_notify=_WINDOW_STATE['tray_notify'],
                 startup=startup_enabled(), report=self.report_cache[2], context=self.context.status(),
@@ -1666,13 +1913,23 @@ class Handler(SimpleHTTPRequestHandler):
                     evolution=self.server.store.longitudinal_summary(days=days),
                     autonomy=self.server.store.autonomy_profile(),
                 ))
+        if self.path == '/api/pilot_export':
+            body = json.dumps(self.server.store.pilot_export_payload(), ensure_ascii=False, indent=2).encode('utf-8')
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json; charset=utf-8')
+            self.send_header('Content-Disposition', 'attachment; filename="compasso-piloto-feedback.json"')
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path == '/api/backup':
             with self.server.store.lock:
                 return self.respond({
                     'format': 'compasso-backup-v1', 'exported': Store.now(),
                     **{
                         table: [dict(r) for r in self.server.store.db.execute('SELECT * FROM ' + table)]
-                        for table in ('sessions', 'samples', 'categories', 'window_categories', 'settings', 'captures', 'analyses', 'intervention_feedback', 'reflections')
+                        for table in ('sessions', 'samples', 'categories', 'window_categories', 'settings', 'captures', 'analyses', 'intervention_feedback', 'reflections', 'alert_feedback', 'pilot_survey')
                     },
                 })
         if self.path.startswith('/api/samples?'):
@@ -1755,11 +2012,25 @@ class Handler(SimpleHTTPRequestHandler):
                 result = self.server.store.record_mentor_feedback(data)
             elif action == 'mentor_ack':
                 result = self.server.store.acknowledge_pending_intervention()
+            elif action == 'alert_feedback':
+                result = self.server.store.record_alert_feedback(data)
+            elif action == 'alert_feedback_dismiss':
+                result = self.server.store.dismiss_pending_alert_feedback(data.get('alert_id'))
+            elif action == 'pilot_survey':
+                result = self.server.store.record_pilot_survey(data)
+            elif action == 'open_pilot_survey':
+                w = getattr(self.server, 'desktop_widget', None)
+                if w is not None:
+                    w.request_command('open_pilot_survey')
+                result = {'ok': True, 'widget': bool(w)}
             elif action == 'reflection':
                 result = self.server.store.record_reflection(data)
             elif action == 'mentor_notify':
                 now_m = time.monotonic()
                 force = bool(data.get('force'))
+                title_n = data.get('title') or 'Compasso · Mentor Científico'
+                msg_n = data.get('message') or ''
+                proto_n = data.get('protocol') or 'general'
                 sp = detect_smart_pause(
                     self.server.store.live.get('app', ''),
                     self.server.store.live.get('window_title', ''),
@@ -1767,14 +2038,20 @@ class Handler(SimpleHTTPRequestHandler):
                 if not force and sp['active']:
                     result = {'ok': True, 'sent': False, 'deferred': True, 'reason': sp['label']}
                 elif force or (now_m - self.server.store.last_native_notify >= 180):
+                    alert_item = self.server.store.register_alert_for_feedback(
+                        protocol=proto_n,
+                        title=title_n,
+                        message=msg_n,
+                        source=data.get('source') or 'panel',
+                    )
                     sent = send_native_notification(
-                        title=data.get('title') or 'Compasso · Mentor Científico',
-                        message=data.get('message') or '',
+                        title=title_n,
+                        message=msg_n,
                         subtitle=data.get('subtitle') or 'Aprendizagem Autorregulada',
                     )
                     if sent:
                         self.server.store.last_native_notify = now_m
-                    result = {'ok': True, 'sent': sent}
+                    result = {'ok': True, 'sent': sent, 'alert_id': alert_item['id']}
                 else:
                     result = {'ok': True, 'sent': False, 'cooldown': True}
             elif action == 'coach_chat':

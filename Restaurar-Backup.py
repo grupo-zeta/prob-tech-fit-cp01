@@ -28,13 +28,15 @@ def restore(source, target):
                 'settings': ['key', 'value'],
                 'captures': ['id', 'session_id', 'created', 'app', 'title', 'filename', 'status', 'analysis_id'],
                 'analyses': ['id', 'session_id', 'created', 'objective', 'review', 'usage', 'source_count', 'model'],
+                'alert_feedback': ['id', 'ts', 'alert_id', 'protocol', 'title', 'message', 'accurate', 'note', 'source'],
+                'pilot_survey': ['id', 'ts', 'first_run_ts', 'elapsed_seconds', 'rating', 'usefulness', 'intrusiveness', 'accuracy_perception', 'comment', 'platform', 'app_version'],
             }.items():
                 rows = data.get(table, [])
                 if not isinstance(rows, list):
                     raise ValueError('Tabela inválida: ' + table)
                 placeholders = ','.join('?' for _ in columns)
                 store.db.executemany(
-                    f'INSERT INTO {table}({",".join(columns)}) VALUES({placeholders})',
+                    f'INSERT OR REPLACE INTO {table}({",".join(columns)}) VALUES({placeholders})',
                     [tuple(row.get(c) for c in columns) for row in rows],
                 )
             store.db.execute("UPDATE sessions SET status='interrupted',ended=? WHERE ended IS NULL", (app.Store.now(),))

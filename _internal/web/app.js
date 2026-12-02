@@ -666,7 +666,7 @@ function showSmartphoneOrWindowAlert(msg){
  $('smartphoneAlertText').textContent=msg;
  $('smartphoneAlertBanner').hidden=false;
  clearTimeout(alertBannerTimer);
- alertBannerTimer=setTimeout(()=>{if($('smartphoneAlertBanner'))$('smartphoneAlertBanner').hidden=true;},10000);
+ alertBannerTimer=setTimeout(()=>{if($('smartphoneAlertBanner'))$('smartphoneAlertBanner').hidden=true;},22000);
 }
 if($('dismissSmartphoneAlert'))$('dismissSmartphoneAlert').onclick=()=>{if($('smartphoneAlertBanner'))$('smartphoneAlertBanner').hidden=true;};
 async function refresh(){

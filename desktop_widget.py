@@ -143,6 +143,7 @@ class _Win32TrayIcon:
     CMD_TOP_RIGHT = 1006
     CMD_TOGGLE_PAUSE = 1007
     CMD_QUIT = 1008
+    CMD_PILOT_SURVEY = 1009
 
     def __init__(self, icon_path, on_action):
         self.icon_path = Path(icon_path) if icon_path else None
@@ -197,6 +198,7 @@ class _Win32TrayIcon:
                 (self.CMD_OPEN_MENTOR, '✦ Mentor Científico'),
                 (self.CMD_OPEN_VOICE, 'Voz & Diálogo'),
                 (self.CMD_OPEN_REPORT, 'Desempenho & Relatório'),
+                (self.CMD_PILOT_SURVEY, '★ Avaliar piloto (1 hora)'),
                 (0, None),
                 (self.CMD_TOP_RIGHT, 'Reposicionar no canto superior direito'),
                 (self.CMD_TOGGLE_PAUSE, 'Pausar / Retomar Monitoramento'),
@@ -306,6 +308,7 @@ class _Win32TrayIcon:
             self.CMD_OPEN_REPORT: 'open_report',
             self.CMD_TOP_RIGHT: 'reset_top_right',
             self.CMD_TOGGLE_PAUSE: 'toggle_pause',
+            self.CMD_PILOT_SURVEY: 'open_pilot_survey',
             self.CMD_QUIT: 'quit',
         }
         act = mapping.get(cmd)
@@ -350,6 +353,12 @@ class DesktopClockWidget:
         self._button_zones = []  # list of (tag, rect, action, label, base_fill, hover_fill, fg, hover_fg)
         self._active_hover_tag = None
         self.tray = None
+        self._toast_win = None
+        self._toast_hide_job = None
+        self._last_toast_alert_id = None
+        self._survey_win = None
+        self._survey_auto_opened = False
+        self._last_pilot_check = 0.0
 
     def start_in_thread(self):
         t = threading.Thread(target=self.run, daemon=True, name='CompassoDesktopWidget')
@@ -432,6 +441,8 @@ class DesktopClockWidget:
                 self.root.deiconify()
                 self._place_top_right(save=True)
                 self._pin_desktop()
+        elif action == 'open_pilot_survey':
+            self._open_pilot_survey_popup(manual=True)
         elif action == 'quit':
             self._shutdown()
 
@@ -661,6 +672,7 @@ class DesktopClockWidget:
         self._ctx_menu.add_command(label='✦ Mentor Científico', command=lambda: self._handle_action('open_mentor'))
         self._ctx_menu.add_command(label='Voz & Diálogo', command=lambda: self._handle_action('open_voice'))
         self._ctx_menu.add_command(label='Desempenho & Relatório', command=lambda: self._handle_action('open_report'))
+        self._ctx_menu.add_command(label='★ Avaliar piloto (1 hora)', command=lambda: self._handle_action('open_pilot_survey'))
         self._ctx_menu.add_separator()
         self._ctx_menu.add_command(label='Alternar Hora Local / Sessão', command=lambda: self._handle_action('toggle_hands'))
         self._ctx_menu.add_command(label='Ligar / Desligar Câmera Contínua', command=lambda: self._handle_action('toggle_camera'))
@@ -753,6 +765,324 @@ class DesktopClockWidget:
 
     def show_balloon(self, title, message):
         return self.tray.show_balloon(title, message) if self.tray else False
+
+    # ----- Native Floating Alert Accuracy Card (Acertou / Errou) -----
+    def _close_alert_toast(self):
+        if self._toast_hide_job and self.root:
+            try:
+                self.root.after_cancel(self._toast_hide_job)
+            except Exception:
+                pass
+            self._toast_hide_job = None
+        if self._toast_win:
+            try:
+                self._toast_win.destroy()
+            except Exception:
+                pass
+            self._toast_win = None
+
+    def _show_alert_feedback_toast(self, alert):
+        if self._closing or not self.root or not isinstance(alert, dict):
+            return
+        self._close_alert_toast()
+        aid = str(alert.get('id') or '')
+        self._last_toast_alert_id = aid
+        title = str(alert.get('title') or 'Compasso · Análise')[:90]
+        message = str(alert.get('message') or '')[:220]
+        protocol = str(alert.get('protocol') or 'general')
+
+        win = tk.Toplevel(self.root)
+        win.overrideredirect(True)
+        win.configure(bg='#2E4742')
+        try:
+            win.attributes('-topmost', True)
+            win.attributes('-alpha', 0.96)
+        except Exception:
+            pass
+        self._toast_win = win
+
+        card = tk.Frame(win, bg='#142321', padx=14, pady=12)
+        card.pack(fill='both', expand=True, padx=1, pady=1)
+
+        head = tk.Frame(card, bg='#142321')
+        head.pack(fill='x')
+        tk.Label(
+            head, text='✦ COMPASSO · VALIDAÇÃO DA ANÁLISE',
+            bg='#142321', fg=COL_GOLD, font=('Consolas', 7, 'bold'),
+        ).pack(side='left')
+        close_btn = tk.Button(
+            head, text='✕', command=lambda: self._dismiss_toast_alert(aid),
+            bg='#142321', fg=COL_MUTED, activeforeground=COL_IVORY, activebackground='#223632',
+            bd=0, highlightthickness=0, cursor='hand2', font=('Segoe UI', 8, 'bold'), padx=4,
+        )
+        close_btn.pack(side='right')
+
+        tk.Label(
+            card, text=title, bg='#142321', fg=COL_IVORY,
+            font=('Segoe UI', 10, 'bold'), anchor='w', justify='left', wraplength=316,
+        ).pack(fill='x', pady=(5, 2))
+        if message:
+            tk.Label(
+                card, text=message, bg='#142321', fg=COL_MUTED,
+                font=('Segoe UI', 8.5), anchor='w', justify='left', wraplength=316,
+            ).pack(fill='x', pady=(0, 8))
+
+        status_lbl = tk.Label(
+            card, text='Acertamos nessa análise?', bg='#142321', fg=COL_GOLD,
+            font=('Segoe UI', 9, 'bold'), anchor='w',
+        )
+        status_lbl.pack(fill='x', pady=(0, 6))
+
+        btn_row = tk.Frame(card, bg='#142321')
+        btn_row.pack(fill='x')
+
+        def send_vote(accurate):
+            try:
+                self.store.record_alert_feedback({
+                    'alert_id': aid,
+                    'protocol': protocol,
+                    'title': title,
+                    'message': message,
+                    'accurate': accurate,
+                    'source': 'desktop_toast',
+                })
+            except Exception:
+                pass
+            for child in btn_row.winfo_children():
+                child.configure(state='disabled')
+            status_lbl.configure(
+                text='✓ Obrigado! Confirmação salva no piloto.' if accurate else '✓ Anotado! Vamos recalibrar esse alerta.',
+                fg=COL_MINT if accurate else COL_CORAL,
+            )
+            if self._toast_hide_job and self.root:
+                try:
+                    self.root.after_cancel(self._toast_hide_job)
+                except Exception:
+                    pass
+            self._toast_hide_job = self.root.after(1500, self._close_alert_toast)
+
+        tk.Button(
+            btn_row, text='✓ Sim, acertou', command=lambda: send_vote(True),
+            bg='#21473B', fg='#E6FFF4', activebackground='#2F6655', activeforeground='#FFFFFF',
+            relief='flat', bd=0, padx=12, pady=6, cursor='hand2', font=('Segoe UI', 8.5, 'bold'),
+        ).pack(side='left', expand=True, fill='x', padx=(0, 6))
+        tk.Button(
+            btn_row, text='✕ Não acertou', command=lambda: send_vote(False),
+            bg='#3D2427', fg='#FFE0E2', activebackground='#5A3136', activeforeground='#FFFFFF',
+            relief='flat', bd=0, padx=12, pady=6, cursor='hand2', font=('Segoe UI', 8.5, 'bold'),
+        ).pack(side='left', expand=True, fill='x')
+
+        win.update_idletasks()
+        w = max(348, win.winfo_reqwidth())
+        h = win.winfo_reqheight()
+        _, _, wr, wb = _get_work_area()
+        x = max(12, wr - w - 18)
+        y = max(12, wb - h - 18)
+        win.geometry(f'{w}x{h}+{x}+{y}')
+        if os.name == 'nt':
+            try:
+                u = C.WinDLL('user32')
+                hwnd_t = int(win.winfo_id())
+                parent = u.GetParent(hwnd_t)
+                if parent:
+                    hwnd_t = int(parent)
+                ex = u.GetWindowLongW(hwnd_t, -20)
+                # WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE (nunca rouba o foco do teclado)
+                u.SetWindowLongW(hwnd_t, -20, ex | 0x00000080 | 0x08000000)
+            except Exception:
+                pass
+        self._toast_hide_job = self.root.after(28000, self._close_alert_toast)
+
+    def _dismiss_toast_alert(self, aid):
+        try:
+            self.store.dismiss_pending_alert_feedback(aid)
+        except Exception:
+            pass
+        self._close_alert_toast()
+
+    # ----- Native 1-Hour Post-Install Pilot Survey Pop-up -----
+    def _close_pilot_survey(self):
+        if self._survey_win:
+            try:
+                self._survey_win.destroy()
+            except Exception:
+                pass
+            self._survey_win = None
+
+    def _open_pilot_survey_popup(self, manual=False):
+        if self._closing or not self.root:
+            return
+        if self._survey_win is not None:
+            try:
+                self._survey_win.deiconify()
+                self._survey_win.lift()
+                return
+            except Exception:
+                self._survey_win = None
+        if not manual:
+            self._survey_auto_opened = True
+
+        win = tk.Toplevel(self.root)
+        win.title('Compasso · Avaliação da Fase de Testes (1h)')
+        win.configure(bg='#142321')
+        win.resizable(False, False)
+        try:
+            win.attributes('-topmost', True)
+        except Exception:
+            pass
+        win.protocol('WM_DELETE_WINDOW', self._close_pilot_survey)
+        self._survey_win = win
+
+        outer = tk.Frame(win, bg='#142321', padx=20, pady=18)
+        outer.pack(fill='both', expand=True)
+
+        tk.Label(
+            outer, text='COMPASSO 4.2 PRO · FASE DE TESTES',
+            bg='#142321', fg=COL_CORAL, font=('Consolas', 8, 'bold'), anchor='w',
+        ).pack(fill='x')
+        tk.Label(
+            outer, text='Como foi sua 1ª hora com o Compasso?',
+            bg='#142321', fg=COL_IVORY, font=('Segoe UI', 13, 'bold'), anchor='w',
+        ).pack(fill='x', pady=(4, 2))
+        tk.Label(
+            outer,
+            text='Sua opinião nos ajuda a validar a precisão dos alertas e o conforto do aplicativo.',
+            bg='#142321', fg=COL_MUTED, font=('Segoe UI', 9), anchor='w', justify='left', wraplength=390,
+        ).pack(fill='x', pady=(0, 12))
+
+        vars_map = {
+            'rating': tk.IntVar(value=5),
+            'usefulness': tk.IntVar(value=5),
+            'intrusiveness': tk.IntVar(value=5),
+        }
+
+        def add_scale(label_text, key, low_hint, high_hint):
+            box = tk.Frame(outer, bg='#1B2E2B', padx=12, pady=8, highlightbackground='#37504A', highlightthickness=1)
+            box.pack(fill='x', pady=(0, 8))
+            tk.Label(box, text=label_text, bg='#1B2E2B', fg=COL_IVORY, font=('Segoe UI', 9, 'bold'), anchor='w').pack(fill='x')
+            row = tk.Frame(box, bg='#1B2E2B')
+            row.pack(fill='x', pady=(6, 2))
+            btns = {}
+
+            def pick(val):
+                vars_map[key].set(val)
+                for v, b in btns.items():
+                    if v == val:
+                        b.configure(bg=COL_GOLD, fg='#142321')
+                    else:
+                        b.configure(bg='#243B37', fg=COL_IVORY)
+
+            for v in range(1, 6):
+                b = tk.Button(
+                    row, text=str(v), command=lambda val=v: pick(val),
+                    bg='#243B37', fg=COL_IVORY, activebackground=COL_GOLD, activeforeground='#142321',
+                    relief='flat', bd=0, width=4, pady=4, cursor='hand2', font=('Segoe UI', 9, 'bold'),
+                )
+                b.pack(side='left', padx=(0, 6))
+                btns[v] = b
+            pick(vars_map[key].get())
+            hints = tk.Frame(box, bg='#1B2E2B')
+            hints.pack(fill='x', pady=(3, 0))
+            tk.Label(hints, text=f'1 · {low_hint}', bg='#1B2E2B', fg=COL_MUTED, font=('Segoe UI', 7.5)).pack(side='left')
+            tk.Label(hints, text=f'5 · {high_hint}', bg='#1B2E2B', fg=COL_MUTED, font=('Segoe UI', 7.5)).pack(side='right')
+
+        add_scale('1. Nota geral da experiência', 'rating', 'Fraca', 'Excelente')
+        add_scale('2. Os alertas acertaram e ajudaram no foco?', 'usefulness', 'Pouco', 'Muito úteis')
+        add_scale('3. O app foi discreto (pouco invasivo)?', 'intrusiveness', 'Invasivo', 'Super discreto')
+
+        tk.Label(
+            outer, text='Comentário ou sugestão (opcional):',
+            bg='#142321', fg=COL_GOLD, font=('Segoe UI', 8.5, 'bold'), anchor='w',
+        ).pack(fill='x', pady=(4, 4))
+        comment_box = tk.Text(
+            outer, height=3, width=48, bg='#0F1B19', fg=COL_IVORY, insertbackground=COL_GOLD,
+            relief='flat', bd=0, highlightbackground='#3E5953', highlightthickness=1,
+            font=('Segoe UI', 9), wrap='word', padx=8, pady=6,
+        )
+        comment_box.pack(fill='x', pady=(0, 8))
+
+        feedback_lbl = tk.Label(outer, text='', bg='#142321', fg=COL_MINT, font=('Segoe UI', 8.5, 'bold'), anchor='w')
+        feedback_lbl.pack(fill='x', pady=(0, 6))
+
+        actions = tk.Frame(outer, bg='#142321')
+        actions.pack(fill='x')
+
+        def do_submit():
+            txt = comment_box.get('1.0', 'end').strip()
+            try:
+                self.store.record_pilot_survey({
+                    'action': 'submit',
+                    'rating': vars_map['rating'].get(),
+                    'usefulness': vars_map['usefulness'].get(),
+                    'intrusiveness': vars_map['intrusiveness'].get(),
+                    'accuracy_perception': vars_map['usefulness'].get(),
+                    'comment': txt,
+                })
+                feedback_lbl.configure(text='✓ Obrigado! Sua avaliação de 1 hora foi registrada.', fg=COL_MINT)
+                self.root.after(1400, self._close_pilot_survey)
+            except Exception as err:
+                feedback_lbl.configure(text=f'Erro: {err}', fg=COL_ROSE)
+
+        def do_snooze():
+            try:
+                self.store.record_pilot_survey({'action': 'snooze', 'minutes': 30})
+            except Exception:
+                pass
+            self._survey_auto_opened = False
+            self._close_pilot_survey()
+
+        def do_dismiss():
+            try:
+                self.store.record_pilot_survey({'action': 'dismiss'})
+            except Exception:
+                pass
+            self._close_pilot_survey()
+
+        tk.Button(
+            actions, text='Enviar avaliação', command=do_submit,
+            bg='#FBF0DE', fg='#142321', activebackground=COL_GOLD, activeforeground='#142321',
+            relief='flat', bd=0, padx=14, pady=7, cursor='hand2', font=('Segoe UI', 9, 'bold'),
+        ).pack(side='left', padx=(0, 8))
+        tk.Button(
+            actions, text='Lembrar em 30 min', command=do_snooze,
+            bg='#223632', fg=COL_IVORY, activebackground='#2F4A44', activeforeground='#FFFFFF',
+            relief='flat', bd=0, padx=10, pady=7, cursor='hand2', font=('Segoe UI', 8.5),
+        ).pack(side='left', padx=(0, 6))
+        tk.Button(
+            actions, text='Agora não', command=do_dismiss,
+            bg='#142321', fg=COL_MUTED, activebackground='#223632', activeforeground=COL_IVORY,
+            relief='flat', bd=0, padx=8, pady=7, cursor='hand2', font=('Segoe UI', 8.5),
+        ).pack(side='right')
+
+        win.update_idletasks()
+        w = max(430, win.winfo_reqwidth())
+        h = win.winfo_reqheight()
+        wl, wt, wr, wb = _get_work_area()
+        x = wl + max(20, (wr - wl - w) // 2)
+        y = wt + max(20, (wb - wt - h) // 2)
+        win.geometry(f'{w}x{h}+{x}+{y}')
+        win.lift()
+
+    def _check_pilot_feedback(self):
+        if self._closing or not self.root:
+            return
+        try:
+            with self.store.lock:
+                pend = dict(self.store.pending_alert_feedback) if self.store.pending_alert_feedback else None
+            if pend and pend.get('id') and pend.get('id') != self._last_toast_alert_id:
+                self._show_alert_feedback_toast(pend)
+        except Exception:
+            pass
+
+        now_m = time.monotonic()
+        if now_m - self._last_pilot_check >= 10.0:
+            self._last_pilot_check = now_m
+            try:
+                pf = self.store.pilot_feedback_status()
+                if pf.get('survey_due') and not self._survey_auto_opened and self._survey_win is None:
+                    self._open_pilot_survey_popup(manual=False)
+            except Exception:
+                pass
 
     def _on_enter(self, _ev):
         if self._hover_leave_job:
@@ -926,6 +1256,7 @@ class DesktopClockWidget:
         if cmd:
             self._handle_action(cmd)
         self._redraw_clock()
+        self._check_pilot_feedback()
         if os.name == 'nt' and self.hwnd and not self.hidden_by_user:
             # Garante que Win+D nao suma com o relogio e que nunca cubra outras janelas
             u = C.WinDLL('user32')

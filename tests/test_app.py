@@ -388,4 +388,86 @@ class ContinuousVisionDaemonTest(unittest.TestCase):
         self.assertIn('anti-celular',pend['title'].lower())
 
 
+class PilotFeedbackTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.db_path=str(Path(self.tmp.name)/'pilot_test.sqlite3')
+        self.store=app.Store(self.db_path)
+        self.store.monitor=FakeMonitor()
+
+    def tearDown(self):
+        self.store.db.close()
+        self.tmp.cleanup()
+
+    def test_alert_accuracy_feedback_and_calibration_sync(self):
+        al=self.store.register_alert_for_feedback(
+            protocol='fatigue',
+            title='Compasso · Fadiga elevada detectada',
+            message='45 min seguidos sem pausa.',
+            source='background',
+        )
+        pf0=self.store.pilot_feedback_status()
+        self.assertIsNotNone(pf0['pending_alert'])
+        self.assertEqual(pf0['pending_alert']['id'],al['id'])
+
+        r1=self.store.record_alert_feedback({'accurate':True,'alert_id':al['id'],'source':'desktop_toast'})
+        self.assertTrue(r1['ok'])
+        self.assertIsNone(r1['pilot_feedback']['pending_alert'])
+        self.assertEqual(r1['pilot_feedback']['accuracy']['hits'],1)
+        self.assertEqual(r1['pilot_feedback']['accuracy']['accuracy_pct'],100)
+
+        r2=self.store.record_alert_feedback({'accurate':False,'protocol':'smartphone','title':'Anti-celular','source':'panel'})
+        self.assertEqual(r2['pilot_feedback']['accuracy']['total'],2)
+        self.assertEqual(r2['pilot_feedback']['accuracy']['hits'],1)
+        self.assertEqual(r2['pilot_feedback']['accuracy']['misses'],1)
+        self.assertEqual(r2['pilot_feedback']['accuracy']['accuracy_pct'],50)
+        # Sincronizado com mentor_stats
+        self.assertEqual(r2['mentor_stats']['helpful'],1)
+        self.assertEqual(r2['mentor_stats']['dismissed'],1)
+
+    def test_one_hour_post_install_survey_due_snooze_submit_and_export(self):
+        t0=self.store.pilot_first_run_ts
+        # Antes de 1 hora: survey_due == False
+        pf_early=self.store.pilot_feedback_status(now_epoch=t0+1800)
+        self.assertFalse(pf_early['survey_due'])
+        self.assertEqual(pf_early['remaining_seconds'],1800)
+
+        # Apos 1 hora (3600s): survey_due == True
+        pf_due=self.store.pilot_feedback_status(now_epoch=t0+3605)
+        self.assertTrue(pf_due['survey_due'])
+        self.assertEqual(pf_due['remaining_seconds'],0)
+
+        # Snooze por 30 min -> volta a False ate vencer os 30 min
+        sn=self.store.record_pilot_survey({'action':'snooze','minutes':30},now_epoch=t0+3605)
+        self.assertFalse(sn['pilot_feedback']['survey_due'])
+        self.assertTrue(self.store.pilot_feedback_status(now_epoch=t0+3605+1801)['survey_due'])
+
+        # Validacao de nota invalida
+        with self.assertRaises(ValueError):
+            self.store.record_pilot_survey({'action':'submit','rating':6},now_epoch=t0+5500)
+
+        # Submissao completa -> survey_completed == True e survey_due == False (persiste em restart)
+        sub=self.store.record_pilot_survey({
+            'action':'submit','rating':5,'usefulness':4,'intrusiveness':5,
+            'comment':'Alertas de fadiga muito precisos!',
+        },now_epoch=t0+5500)
+        self.assertTrue(sub['pilot_feedback']['survey_completed'])
+        self.assertFalse(sub['pilot_feedback']['survey_due'])
+        self.assertEqual(sub['pilot_feedback']['latest_survey']['rating'],5)
+
+        # Reabre banco -> first_run_ts e survey_completed persistem
+        reloaded=app.Store(self.db_path)
+        try:
+            self.assertAlmostEqual(reloaded.pilot_first_run_ts,t0,places=2)
+            pf_rel=reloaded.pilot_feedback_status(now_epoch=t0+7200)
+            self.assertTrue(pf_rel['survey_completed'])
+            self.assertFalse(pf_rel['survey_due'])
+            exp=reloaded.pilot_export_payload()
+            self.assertEqual(exp['format'],'compasso-pilot-v1')
+            self.assertEqual(len(exp['pilot_surveys']),1)
+            self.assertEqual(exp['pilot_surveys'][0]['comment'],'Alertas de fadiga muito precisos!')
+        finally:
+            reloaded.db.close()
+
+
 if __name__=='__main__':unittest.main()

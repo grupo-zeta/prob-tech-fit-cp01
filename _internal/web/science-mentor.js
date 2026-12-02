@@ -410,7 +410,7 @@
     window.__compassoBridge?.api?.('mentor_ack', {}).catch(() => {});
   }
 
-  async function notifyNative(title, message, force = false) {
+  async function notifyNative(title, message, force = false, protocol = '') {
     const bridge = window.__compassoBridge;
     if (!bridge?.api) return;
     try {
@@ -418,6 +418,7 @@
         title,
         message,
         subtitle: 'Compasso · Mentor Científico',
+        protocol: protocol || activeProtocolId || 'general',
         force,
       });
     } catch (_) {
@@ -439,7 +440,7 @@
     if (!p) return;
     renderProtocol(p.protocol, p.observed, p.id);
     showBanner(p.protocol, p.observed, p.id);
-    notifyNative(p.notifyTitle, p.notifyBody, true);
+    notifyNative(p.notifyTitle, p.notifyBody, true, p.protocol);
     showFeedbackStatus(`Persona "${p.name}" simulada · notificação nativa enviada ao sistema!`);
   }
 
@@ -493,7 +494,7 @@
           ? `Notamos fadiga física e mental crescendo (${postureBadPct}% de postura desalinhada em ${elapsedMin} min). Segundo Albulescu et al. (2022), continuar cansado eleva retrabalho — uma pausa restauradora de 5 min agora rende mais.`
           : `Você já está há ${elapsedMin} min seguidos sem pausa restauradora. Pela Lei de Yerkes-Dodson e Albulescu et al. (2022), fazer uma micro-pausa agora protege sua clareza lógica.`;
       showBanner('fatigue', msg, '');
-      notifyNative('Compasso · Fadiga detectada', msg, false);
+      notifyNative('Compasso · Fadiga detectada', msg, false, 'fatigue');
       return;
     }
 
@@ -502,7 +503,7 @@
       lastTriggerAt.fragmentation = now;
       const msg = `Registramos ${switches} trocas de janela (${switchRate.toFixed(1)}/min). Segundo Leroy (2009), esse ritmo deixa Resíduo de Atenção contínuo — experimente 30s de Estacionamento de Pensamentos.`;
       showBanner('fragmentation', msg, '');
-      notifyNative('Compasso · Atenção fragmentada', msg, false);
+      notifyNative('Compasso · Atenção fragmentada', msg, false, 'fragmentation');
       return;
     }
 
@@ -513,7 +514,7 @@
       const e0 = escapes[0];
       const msg = `Notamos fuga de ${e0.from_app} para ${e0.to_app}. Pela Carga Cognitiva (Sweller, 1988), isolar 1 hipótese em 5 min destrava mais rápido do que sair da tarefa.`;
       showBanner('stuck', msg, '');
-      notifyNative('Compasso · Protocolo anti-travamento', msg, false);
+      notifyNative('Compasso · Protocolo anti-travamento', msg, false, 'stuck');
     }
   }
 

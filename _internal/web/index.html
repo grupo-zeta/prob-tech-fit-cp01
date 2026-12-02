@@ -30,6 +30,7 @@
 <script defer src="pedagogy.js"></script>
 <script defer src="voice-coach.js"></script>
 <script defer src="science-mentor.js"></script>
+<script defer src="pilot-feedback.js"></script>
 <script defer src="compasso-atmosphere.js"></script>
 </head>
 <body class="auth-active" data-scene="0">
@@ -268,13 +269,23 @@
       <p id="mentorBannerText"></p>
     </div>
     <div class="mentor-banner__actions">
+      <div class="banner-vote-group" role="group" aria-label="Acertamos nesta análise?">
+        <span class="banner-vote-label">Acertamos?</span>
+        <button type="button" id="mentorBannerHit" class="banner-vote-btn banner-vote-btn--hit" title="Sim, a análise acertou">✓ Acertou</button>
+        <button type="button" id="mentorBannerMiss" class="banner-vote-btn banner-vote-btn--miss" title="Não, falso positivo / não era isso">✕ Errou</button>
+      </div>
       <button type="button" id="mentorBannerOpen" class="primary">Praticar agora →</button>
       <button type="button" id="mentorBannerClose" aria-label="Fechar aviso">✕</button>
     </div>
   </div>
   <div id="smartphoneAlertBanner" class="smartphone-alert" role="alert" hidden>
     <span id="smartphoneAlertText">Anti-smartphone: olhar abaixo da tela (&gt;7s sem digitar). Retome o foco na tela.</span>
-    <button type="button" id="dismissSmartphoneAlert">OK</button>
+    <div class="banner-vote-group" role="group" aria-label="Acertamos neste alerta?">
+      <span class="banner-vote-label">Acertamos?</span>
+      <button type="button" id="smartphoneAlertHit" class="banner-vote-btn banner-vote-btn--hit">✓ Sim</button>
+      <button type="button" id="smartphoneAlertMiss" class="banner-vote-btn banner-vote-btn--miss">✕ Não</button>
+      <button type="button" id="dismissSmartphoneAlert">OK</button>
+    </div>
   </div>
 
   <!-- ABA 1: ESTUDO (ENXUTA E CALMA) -->
@@ -796,6 +807,37 @@
           </div>
         </details>
       </article>
+
+      <!-- FASE DE TESTES · FEEDBACK DE ACURÁCIA & PESQUISA PÓS-INSTALAÇÃO (1 HORA) -->
+      <article class="st-card pilot-feedback-card" id="pilotFeedbackCard">
+        <div class="section-heading">
+          <h2 class="st-card-title">Fase de Testes · Feedback &amp; Piloto (1h)</h2>
+          <span class="badge" id="pilotSurveyStatusBadge">Aguardando 1h</span>
+        </div>
+        <p class="tiny muted" style="margin:0 0 10px">Valide cada notificação com <b>Acertou / Errou</b> e compartilhe sua avaliação após 1 hora de uso. Os dados ficam 100% locais no seu computador até você exportar.</p>
+        <div class="pilot-kpi-row">
+          <div class="pilot-kpi">
+            <span>Acurácia validada</span>
+            <strong id="pilotAccuracyVal">Sem votos</strong>
+            <small id="pilotAccuracySub" class="muted tiny">0 acertos · 0 erros</small>
+          </div>
+          <div class="pilot-kpi">
+            <span>Tempo desde 1ª instalação</span>
+            <strong id="pilotElapsedVal">0 min</strong>
+            <small id="pilotRemainingSub" class="muted tiny">Pop-up automático em ~60 min</small>
+          </div>
+          <div class="pilot-kpi">
+            <span>Avaliação pós-1h</span>
+            <strong id="pilotSurveyVal">Pendente</strong>
+            <small id="pilotSurveySub" class="muted tiny">Abre sozinha ao completar 1h</small>
+          </div>
+        </div>
+        <div class="insight-action-bar" style="margin-top:12px">
+          <button type="button" class="primary compact" id="openPilotSurveyBtn">★ Responder avaliação (1h)</button>
+          <button type="button" class="compact" id="testPilotAlertBtn">⚡ Testar alerta com feedback</button>
+          <button type="button" class="compact" id="exportPilotBtn">↓ Exportar piloto (.json)</button>
+        </div>
+      </article>
     </div>
   </section>
 
@@ -969,6 +1011,60 @@
       <div id="mentorRecentLog" class="mentor-recent-log"></div>
     </div>
   </details>
+</dialog>
+
+<dialog id="pilotSurveyDialog" class="mentor-dialog pilot-survey-dialog" aria-labelledby="pilotSurveyTitle">
+  <div class="tutorial-header">
+    <h2 id="pilotSurveyTitle">★ 1 hora com o Compasso — qual sua opinião?</h2>
+    <button class="tutorial-close" id="closePilotSurvey" type="button" aria-label="Fechar">✕</button>
+  </div>
+  <p class="muted tiny" style="margin:0 0 12px">Obrigado por participar da fase de testes do Compasso 4.2 PRO! Suas respostas ficam salvas localmente e ajudam nossa equipe (UFRPE) a melhorar a precisão e o conforto.</p>
+
+  <div class="pilot-scale-box">
+    <div class="pilot-scale-head"><b>1. Experiência geral até agora</b><span class="muted tiny">1 fraca · 5 excelente</span></div>
+    <div class="pilot-scale-btns" data-pilot-scale="rating" role="radiogroup" aria-label="Experiência geral">
+      <button type="button" data-val="1">1</button>
+      <button type="button" data-val="2">2</button>
+      <button type="button" data-val="3">3</button>
+      <button type="button" data-val="4">4</button>
+      <button type="button" data-val="5" class="active">5</button>
+    </div>
+  </div>
+
+  <div class="pilot-scale-box">
+    <div class="pilot-scale-head"><b>2. Os alertas acertaram e ajudaram no seu foco?</b><span class="muted tiny">1 pouco · 5 muito úteis</span></div>
+    <div class="pilot-scale-btns" data-pilot-scale="usefulness" role="radiogroup" aria-label="Utilidade dos alertas">
+      <button type="button" data-val="1">1</button>
+      <button type="button" data-val="2">2</button>
+      <button type="button" data-val="3">3</button>
+      <button type="button" data-val="4">4</button>
+      <button type="button" data-val="5" class="active">5</button>
+    </div>
+  </div>
+
+  <div class="pilot-scale-box">
+    <div class="pilot-scale-head"><b>3. Nível de conforto / discrição (pouco invasivo)</b><span class="muted tiny">1 invasivo · 5 super discreto</span></div>
+    <div class="pilot-scale-btns" data-pilot-scale="intrusiveness" role="radiogroup" aria-label="Discrição">
+      <button type="button" data-val="1">1</button>
+      <button type="button" data-val="2">2</button>
+      <button type="button" data-val="3">3</button>
+      <button type="button" data-val="4">4</button>
+      <button type="button" data-val="5" class="active">5</button>
+    </div>
+  </div>
+
+  <label class="mentor-field" style="margin-top:10px">
+    <span>Comentário, elogio ou o que podemos melhorar (opcional):</span>
+    <textarea id="pilotSurveyComment" rows="3" maxlength="800" placeholder="Ex.: O alerta de fadiga acertou bem; gostaria de ajustar o tempo do anti-celular..."></textarea>
+  </label>
+
+  <p id="pilotSurveyFeedbackMsg" class="mentor-feedback-status" hidden></p>
+
+  <div class="pilot-survey-actions">
+    <button type="button" id="pilotSurveySubmit" class="primary">Enviar avaliação</button>
+    <button type="button" id="pilotSurveySnooze">Lembrar em 30 min</button>
+    <button type="button" id="pilotSurveyDismiss">Agora não</button>
+  </div>
 </dialog>
 
 <div class="dlg" id="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="dlgT">
