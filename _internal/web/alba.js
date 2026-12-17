@@ -544,6 +544,23 @@
     $('albaVoteNo')?.addEventListener('click', () => { voteTarget('miss')?.click(); say({ text: 'Foi mal! Vou ajustar pra errar menos.', mood: 'neutral', needle: 0, important: false }, { force: true }); });
     $('albaReport')?.addEventListener('click', () => { setMode(false); bridge()?.setTab?.('report'); });
     $('openFullPanel')?.addEventListener('click', () => setMode(false));
+
+    // Modo avançado: desligado por padrão, mostra os cartões técnicos e ferramentas extras
+    const ADV_KEY = 'compasso.advanced';
+    const applyAdvanced = (on) => {
+      document.body.classList.toggle('advanced', on);
+      if ($('advancedMode')) $('advancedMode').checked = on;
+    };
+    let advanced = false;
+    try { advanced = localStorage.getItem(ADV_KEY) === '1'; } catch (_) {}
+    applyAdvanced(advanced);
+    $('advancedMode')?.addEventListener('change', (e) => {
+      try { localStorage.setItem(ADV_KEY, e.target.checked ? '1' : '0'); } catch (_) {}
+      applyAdvanced(e.target.checked);
+    });
+    const closeMenu = () => { if ($('headerMoreMenu')) $('headerMoreMenu').open = false; };
+    $('menuMentor')?.addEventListener('click', () => { closeMenu(); $('mentorCoachBtn')?.click(); });
+    $('menuVoice')?.addEventListener('click', () => { closeMenu(); $('voiceCoachBtn')?.click(); });
     $('backToSimple')?.addEventListener('click', () => setMode(true));
 
     $('pdfFull')?.addEventListener('click', () => bridge()?.exportPdf?.());

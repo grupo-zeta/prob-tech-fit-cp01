@@ -28,6 +28,14 @@ A Alba é a voz única do Compasso. Os avisos do acompanhamento em segundo plano
 
 **Painel completo** (no topo) mostra todas as abas, renomeadas para Agora, Relatório e Dicas; **Modo simples** volta para a tela da Alba. No Relatório, o dia aparece resumido, com os programas onde você mais focou e os que mais tiraram seu foco; **Baixar resumo (PDF)** gera uma página só. Curva de foco, autorreflexão, evolução, aplicativos, janelas e o **PDF completo** ficam em **Ver todos os dados**.
 
+### Alba na área de trabalho
+
+No Windows, o widget da área de trabalho agora é a Alba, no lugar do relógio. A ponteira segue o seu momento: norte no foco, entortada na distração, olhos fechados na pausa ou quando você sai do computador. Embaixo dela fica o tempo da sessão. Os recados do acompanhamento (elogio, desvio, celular) aparecem num balão ao lado dela e somem sozinhos. Clique duas vezes na Alba para abrir o painel; passe o mouse para ver os controles. O relógio clássico continua disponível em **Trocar Alba / Relógio**, no botão direito.
+
+### Painel completo enxuto
+
+O painel completo mostra só o essencial: na aba Agora, a sessão, a câmera e as preferências; na aba Dicas, os 4 indicadores e o que está indo bem ou mal. Ferramentas e medidas técnicas (cenário de estudo, atalhos de exercício, copiloto, sinais ao vivo, gatilhos e o cartão da fase de testes) ficam no **Modo avançado**, no rodapé. Exercícios guiados, voz e respiração estão no menu **⋯**.
+
 ## Permissões na primeira execução
 
 Na primeira vez que abre (e uma vez depois de atualizar para esta versão), o Compasso mostra a tela **Antes de começar**, com três opções independentes:

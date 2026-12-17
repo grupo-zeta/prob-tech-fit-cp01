@@ -4298,3 +4298,7 @@ body.no-motion .alba-body, body.no-motion .alba-eyes { animation: none !importan
 }
 body.widget-mode .alba-home,
 body.auth-active .alba-home { display: none !important; }
+
+/* ---------- Painel completo enxuto (Modo avançado desligado por padrão) ---------- */
+body:not(.advanced) .adv-only { display: none !important; }
+body.advanced .lean-only { display: none !important; }

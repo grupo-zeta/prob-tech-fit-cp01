@@ -18,6 +18,7 @@ import threading
 import time
 import tkinter as tk
 
+from alba_tk import AlbaFigure, state_for
 from platform_runtime import open_app_window
 
 WIN_W = 296
@@ -383,6 +384,17 @@ class DesktopClockWidget:
         self._survey_win = None
         self._survey_auto_opened = False
         self._last_pilot_check = 0.0
+        # Aparência: 'alba' (padrão) ou 'clock' (relógio clássico)
+        try:
+            style = self.store._load_setting_json('widget_style', 'alba')
+        except Exception:
+            style = 'alba'
+        self.style = style if style in ('alba', 'clock') else 'alba'
+        self.alba = None
+        self._say_win = None
+        self._say_hide_job = None
+        self._last_coaching_id = None
+        self._cheer_until = 0.0
 
     def start_in_thread(self):
         t = threading.Thread(target=self.run, daemon=True, name='CompassoDesktopWidget')
@@ -432,6 +444,19 @@ class DesktopClockWidget:
             self._open_url('panel=1&tab=report')
         elif action == 'toggle_hands':
             self.hands_session = not self.hands_session
+            self._redraw_clock()
+        elif action == 'toggle_style':
+            self.style = 'clock' if self.style == 'alba' else 'alba'
+            try:
+                with self.store.lock:
+                    self.store._save_setting_json('widget_style', self.style)
+            except Exception:
+                pass
+            self.canvas.delete('dial')
+            self._draw_face()
+            self.canvas.tag_lower('dial')
+            if self.hovered:
+                self.canvas.itemconfigure('rest_ui', state='hidden')
             self._redraw_clock()
         elif action == 'toggle_pause':
             try:
@@ -604,6 +629,7 @@ class DesktopClockWidget:
         self.target_alpha = ALPHA_HOVER if on else ALPHA_REST
         state_val = 'normal' if on else 'hidden'
         self.canvas.itemconfigure('hover_ui', state=state_val)
+        self.canvas.itemconfigure('rest_ui', state='hidden' if on else 'normal')
         self._animate_alpha()
 
     def _animate_alpha(self):
@@ -649,7 +675,68 @@ class DesktopClockWidget:
         # Use transparent hit rectangle instead of stipple: draw with exact bg? No, transparentcolor is click-through on Windows!
         c.delete('bridge')
 
-        # --- Mostrador Circular Alba (sem quadro externo) ---
+        self._draw_face()
+
+        # --- Controles revelados suavemente no HOVER ---
+        self._build_hover_controls()
+        c.itemconfigure('hover_ui', state='hidden')
+        c.tag_lower('dial')
+
+        # Eventos de interacao
+        c.bind('<Enter>', self._on_enter)
+        c.bind('<Leave>', self._on_leave)
+        c.bind('<Motion>', self._on_motion)
+        c.bind('<ButtonPress-1>', self._on_press)
+        c.bind('<B1-Motion>', self._on_drag)
+        c.bind('<ButtonRelease-1>', self._on_release)
+        c.bind('<Double-Button-1>', self._on_double_click)
+        c.bind('<Button-3>', self._on_right_click)
+
+        # Menu de contexto (botao direito sobre o relogio)
+        self._ctx_menu = tk.Menu(self.root, tearoff=0, bg='#162523', fg=COL_IVORY, activebackground='#2C4540', activeforeground='#FFFDF8')
+        self._ctx_menu.add_command(label='Abrir Painel Completo', command=lambda: self._handle_action('open_panel'))
+        self._ctx_menu.add_command(label='✦ Exercícios guiados', command=lambda: self._handle_action('open_mentor'))
+        self._ctx_menu.add_command(label='Falar com a Alba', command=lambda: self._handle_action('open_voice'))
+        self._ctx_menu.add_command(label='Desempenho & Relatório', command=lambda: self._handle_action('open_report'))
+        self._ctx_menu.add_command(label='★ Avaliar piloto (1 hora)', command=lambda: self._handle_action('open_pilot_survey'))
+        self._ctx_menu.add_separator()
+        self._ctx_menu.add_command(label='Trocar Alba / Relógio', command=lambda: self._handle_action('toggle_style'))
+        self._ctx_menu.add_command(label='Alternar Hora Local / Sessão', command=lambda: self._handle_action('toggle_hands'))
+        self._ctx_menu.add_command(label='Ligar / Desligar Câmera Contínua', command=lambda: self._handle_action('toggle_camera'))
+        self._ctx_menu.add_command(label='Reposicionar no canto superior direito', command=lambda: self._handle_action('reset_top_right'))
+        self._ctx_menu.add_command(label='Pausar / Retomar', command=lambda: self._handle_action('toggle_pause'))
+        self._ctx_menu.add_separator()
+        self._ctx_menu.add_command(label='Ocultar para a bandeja', command=lambda: self._handle_action('hide_widget'))
+        self._ctx_menu.add_command(label='Encerrar Compasso', command=lambda: self._handle_action('quit'))
+
+        self.root.update_idletasks()
+        self.hwnd = int(self.root.winfo_id())
+        if os.name == 'nt':
+            # Em tkinter overrideredirect, GetParent retorna o top-level HWND real
+            parent = C.WinDLL('user32').GetParent(self.hwnd)
+            if parent:
+                self.hwnd = int(parent)
+            self._pin_desktop()
+            self._install_desktop_bottom_hook()
+
+    # ----- Mostrador: Alba (padrão) ou relógio clássico -----
+    def _draw_face(self):
+        if self.style == 'clock':
+            self._draw_clock_face()
+        else:
+            self._draw_alba_face()
+
+    def _draw_alba_face(self):
+        c = self.canvas
+        self.alba = AlbaFigure(c, DIAL_CX, DIAL_CY + 2, 62, tag='alba_fig', extra_tags=('dial',))
+        # Etiqueta discreta com o tempo da sessão (some quando os controles aparecem)
+        self._round_rect(DIAL_CX - 62, 152, DIAL_CX + 62, 174, 11, fill=COL_PILL_BG, outline=COL_PILL_BORDER, width=1, tags=('dial', 'rest_ui'))
+        self._alba_dot = c.create_oval(DIAL_CX - 52, 160, DIAL_CX - 46, 166, fill=COL_MUTED, outline='', tags=('dial', 'rest_ui'))
+        self._alba_label = c.create_text(DIAL_CX + 4, 163, text='Clique 2x para abrir', fill=COL_IVORY, font=('Segoe UI', 8, 'bold'), tags=('dial', 'rest_ui'))
+
+    def _draw_clock_face(self):
+        c = self.canvas
+        self.alba = None
         cx, cy, r = DIAL_CX, DIAL_CY, DIAL_R
         c.create_oval(cx - r, cy - r, cx + r, cy + r, fill=COL_BEZEL, outline=COL_RIM_OUTER, width=1.6, tags=('dial',))
         c.create_oval(cx - r + 5, cy - r + 5, cx + r - 5, cy + r - 5, fill=COL_DIAL_BG, outline='#4D5C54', width=1, tags=('dial',))
@@ -701,46 +788,6 @@ class DesktopClockWidget:
         c.create_oval(cx - 4.5, cy - 4.5, cx + 4.5, cy + 4.5, fill=COL_BEZEL, outline=COL_GOLD, width=1.2, tags=('dial',))
         c.create_oval(cx - 2, cy - 2, cx + 2, cy + 2, fill=COL_CORAL, outline='', tags=('dial',))
 
-        # --- Controles revelados suavemente no HOVER ---
-        self._build_hover_controls()
-        c.itemconfigure('hover_ui', state='hidden')
-
-        # Eventos de interacao
-        c.bind('<Enter>', self._on_enter)
-        c.bind('<Leave>', self._on_leave)
-        c.bind('<Motion>', self._on_motion)
-        c.bind('<ButtonPress-1>', self._on_press)
-        c.bind('<B1-Motion>', self._on_drag)
-        c.bind('<ButtonRelease-1>', self._on_release)
-        c.bind('<Double-Button-1>', self._on_double_click)
-        c.bind('<Button-3>', self._on_right_click)
-
-        # Menu de contexto (botao direito sobre o relogio)
-        self._ctx_menu = tk.Menu(self.root, tearoff=0, bg='#162523', fg=COL_IVORY, activebackground='#2C4540', activeforeground='#FFFDF8')
-        self._ctx_menu.add_command(label='Abrir Painel Completo', command=lambda: self._handle_action('open_panel'))
-        self._ctx_menu.add_command(label='✦ Mentor Científico', command=lambda: self._handle_action('open_mentor'))
-        self._ctx_menu.add_command(label='Voz & Diálogo', command=lambda: self._handle_action('open_voice'))
-        self._ctx_menu.add_command(label='Desempenho & Relatório', command=lambda: self._handle_action('open_report'))
-        self._ctx_menu.add_command(label='★ Avaliar piloto (1 hora)', command=lambda: self._handle_action('open_pilot_survey'))
-        self._ctx_menu.add_separator()
-        self._ctx_menu.add_command(label='Alternar Hora Local / Sessão', command=lambda: self._handle_action('toggle_hands'))
-        self._ctx_menu.add_command(label='Ligar / Desligar Câmera Contínua', command=lambda: self._handle_action('toggle_camera'))
-        self._ctx_menu.add_command(label='Reposicionar no canto superior direito', command=lambda: self._handle_action('reset_top_right'))
-        self._ctx_menu.add_command(label='Pausar / Retomar', command=lambda: self._handle_action('toggle_pause'))
-        self._ctx_menu.add_separator()
-        self._ctx_menu.add_command(label='Ocultar para a bandeja', command=lambda: self._handle_action('hide_widget'))
-        self._ctx_menu.add_command(label='Encerrar Compasso', command=lambda: self._handle_action('quit'))
-
-        self.root.update_idletasks()
-        self.hwnd = int(self.root.winfo_id())
-        if os.name == 'nt':
-            # Em tkinter overrideredirect, GetParent retorna o top-level HWND real
-            parent = C.WinDLL('user32').GetParent(self.hwnd)
-            if parent:
-                self.hwnd = int(parent)
-            self._pin_desktop()
-            self._install_desktop_bottom_hook()
-
     def _add_circle_btn(self, cx, cy, rad, symbol, action, bg=COL_PILL_BG, hover_bg=COL_CORAL, fg=COL_GOLD, hover_fg='#152523', outline=COL_PILL_BORDER):
         tag = f'btn_{action}'
         oval_id = self.canvas.create_oval(
@@ -779,7 +826,7 @@ class DesktopClockWidget:
 
         # Linha 1: Funcoes principais da aplicacao (1 clique)
         self._round_rect(10, 194, 286, 230, 14, fill=COL_PILL_BG, outline=COL_PILL_BORDER, width=1, tags=('hover_ui',))
-        self._add_pill_btn(16, 200, 86, 224, '✦ Mentor', 'open_mentor')
+        self._add_pill_btn(16, 200, 86, 224, 'Exercícios', 'open_mentor')
         self._add_pill_btn(90, 200, 138, 224, 'Voz', 'open_voice')
         self._add_pill_btn(142, 200, 206, 224, 'Respirar', 'open_breathe')
         self._add_pill_btn(210, 200, 280, 224, 'Relatório', 'open_report')
@@ -856,7 +903,7 @@ class DesktopClockWidget:
         head = tk.Frame(card, bg='#142321')
         head.pack(fill='x')
         tk.Label(
-            head, text='✦ COMPASSO · VALIDAÇÃO DA ANÁLISE',
+            head, text='ALBA · COMPASSO',
             bg='#142321', fg=COL_GOLD, font=('Consolas', 7, 'bold'),
         ).pack(side='left')
         close_btn = tk.Button(
@@ -877,7 +924,7 @@ class DesktopClockWidget:
             ).pack(fill='x', pady=(0, 8))
 
         status_lbl = tk.Label(
-            card, text='Acertamos nessa análise?', bg='#142321', fg=COL_GOLD,
+            card, text='Fez sentido pra você?', bg='#142321', fg=COL_GOLD,
             font=('Segoe UI', 9, 'bold'), anchor='w',
         )
         status_lbl.pack(fill='x', pady=(0, 6))
@@ -900,7 +947,7 @@ class DesktopClockWidget:
             for child in btn_row.winfo_children():
                 child.configure(state='disabled')
             status_lbl.configure(
-                text='✓ Obrigado! Confirmação salva no piloto.' if accurate else '✓ Anotado! Vamos recalibrar esse alerta.',
+                text='Valeu! Vou lembrar disso.' if accurate else 'Foi mal! Vou ajustar pra errar menos.',
                 fg=COL_MINT if accurate else COL_CORAL,
             )
             if self._toast_hide_job and self.root:
@@ -911,12 +958,12 @@ class DesktopClockWidget:
             self._toast_hide_job = self.root.after(1500, self._close_alert_toast)
 
         tk.Button(
-            btn_row, text='✓ Sim, acertou', command=lambda: send_vote(True),
+            btn_row, text='👍 Fez sentido', command=lambda: send_vote(True),
             bg='#21473B', fg='#E6FFF4', activebackground='#2F6655', activeforeground='#FFFFFF',
             relief='flat', bd=0, padx=12, pady=6, cursor='hand2', font=('Segoe UI', 8.5, 'bold'),
         ).pack(side='left', expand=True, fill='x', padx=(0, 6))
         tk.Button(
-            btn_row, text='✕ Não acertou', command=lambda: send_vote(False),
+            btn_row, text='👎 Não fez', command=lambda: send_vote(False),
             bg='#3D2427', fg='#FFE0E2', activebackground='#5A3136', activeforeground='#FFFFFF',
             relief='flat', bd=0, padx=12, pady=6, cursor='hand2', font=('Segoe UI', 8.5, 'bold'),
         ).pack(side='left', expand=True, fill='x')
@@ -1196,7 +1243,7 @@ class DesktopClockWidget:
     def _on_double_click(self, ev):
         if self._hit_button(ev.x, ev.y):
             return
-        self._handle_action('toggle_hands')
+        self._handle_action('open_panel' if self.style == 'alba' else 'toggle_hands')
 
     def _on_right_click(self, ev):
         try:
@@ -1251,6 +1298,14 @@ class DesktopClockWidget:
             else:
                 self.canvas.itemconfigure(self._cam_btn_txt, text='Câm ○', fill=COL_MUTED)
 
+        if not active:
+            self.canvas.itemconfigure(self._pause_btn_txt, text='Ativar')
+        else:
+            self.canvas.itemconfigure(self._pause_btn_txt, text='Retomar' if paused else 'Pausar')
+        if self.style == 'alba':
+            self._redraw_alba(active, paused, live, elapsed, now)
+            return
+
         if self.hands_session:
             sec = elapsed % 60.0
             minute = (elapsed / 60.0) % 60.0
@@ -1276,7 +1331,7 @@ class DesktopClockWidget:
             self.canvas.itemconfigure(self._txt_status, text='AGUARDANDO', fill=COL_MUTED)
             self.canvas.itemconfigure(self._pause_btn_txt, text='Ativar')
             self.canvas.itemconfigure(self._whisper_dot, fill=COL_MUTED)
-            self.canvas.itemconfigure(self._txt_whisper, text='Pronto · clique para iniciar')
+            self.canvas.itemconfigure(self._txt_whisper, text='Pronta · clique em Ativar')
             self.canvas.itemconfigure(self._progress_arc, extent=0)
         elif paused:
             self.canvas.itemconfigure(self._txt_status, text='PAUSADA', fill=COL_AMBER)
@@ -1306,6 +1361,144 @@ class DesktopClockWidget:
             ratio = (elapsed / (goal * 60.0)) if goal > 0 else max(0.08, ((elapsed / 60.0) % 60.0) / 60.0)
             self.canvas.itemconfigure(self._progress_arc, extent=-min(358.0, max(6.0, ratio * 360.0)))
 
+    def _redraw_alba(self, active, paused, live, elapsed, now):
+        if not self.alba:
+            return
+        try:
+            with self.store.lock:
+                category = self.store.live_category() if active else None
+        except Exception:
+            category = None
+        idle_s = float(live.get('idle') or 0)
+        mood, needle = state_for(active, paused, category, idle_s, cheering=time.monotonic() < self._cheer_until)
+        self.alba.set_state(mood, needle)
+
+        # Sussurro dos controles (aparece no hover)
+        app_name = str(live.get('app') or '').strip()
+        short_app = app_name if len(app_name) <= 18 else app_name[:16] + '…'
+        if not active:
+            whisper, dot = 'Pronta · clique em Ativar', COL_MUTED
+        elif paused:
+            whisper, dot = 'Pausado', COL_AMBER
+        elif idle_s >= 60:
+            whisper, dot = 'Ausente do computador', COL_MUTED
+        elif category == 'distraction':
+            whisper, dot = f'Desviou · {short_app}' if short_app else 'Desviou do foco', COL_ROSE
+        elif short_app and short_app.lower() not in ('compasso', 'windows / protegido'):
+            whisper, dot = f'No foco · {short_app}', COL_MINT
+        else:
+            whisper, dot = 'Acompanhando seu ritmo', COL_MINT
+        self.canvas.itemconfigure(self._whisper_dot, fill=dot)
+        self.canvas.itemconfigure(self._txt_whisper, text=whisper)
+
+        # Etiqueta de repouso: tempo da sessão (ou hora local)
+        if self.hands_session or not active:
+            label = now.strftime('%H:%M') if active else 'Clique 2x para abrir'
+        else:
+            s_int = int(elapsed)
+            h, m, sec = s_int // 3600, (s_int // 60) % 60, s_int % 60
+            label = (f'{h}:{m:02d}:{sec:02d}' if h else f'{m}:{sec:02d}') + (' · pausado' if paused else '')
+        self.canvas.itemconfigure(self._alba_label, text=label)
+        self.canvas.itemconfigure(self._alba_dot, fill=dot)
+
+    def _animate_face(self):
+        if self._closing or not self.root:
+            return
+        if self.alba and not self.hidden_by_user:
+            try:
+                self.alba.animated = not self.hovered
+                self.alba.animate()
+            except Exception:
+                pass
+        self.root.after(50, self._animate_face)
+
+    # ----- Balão da Alba (recados curtos, somem sozinhos) -----
+    def _close_say(self):
+        if self._say_hide_job and self.root:
+            try:
+                self.root.after_cancel(self._say_hide_job)
+            except Exception:
+                pass
+        self._say_hide_job = None
+        if self._say_win:
+            try:
+                self._say_win.destroy()
+            except Exception:
+                pass
+        self._say_win = None
+
+    def _alba_say(self, text, mood='happy', seconds=9):
+        if self._closing or not self.root or self.hidden_by_user or not text:
+            return
+        self._close_say()
+        win = tk.Toplevel(self.root)
+        win.overrideredirect(True)
+        bubble_bg = '#FBF0DE'
+        win.configure(bg='#D9C2A0')
+        try:
+            win.attributes('-topmost', True)
+            win.attributes('-alpha', 0.97)
+        except Exception:
+            pass
+        frame = tk.Frame(win, bg=bubble_bg, padx=10, pady=8)
+        frame.pack(fill='both', expand=True, padx=1, pady=1)
+        face = tk.Canvas(frame, width=40, height=42, bg=bubble_bg, highlightthickness=0, bd=0)
+        face.pack(side='left', anchor='n', padx=(0, 8))
+        fig = AlbaFigure(face, 20, 23, 16, tag='face')
+        fig.animated = False
+        fig.set_state(mood, -30.0 if mood == 'worried' else 0.0)
+        fig.needle = fig.needle_target
+        fig.animate()
+        tk.Label(
+            frame, text=str(text)[:180], bg=bubble_bg, fg='#1E2E2B',
+            font=('Segoe UI', 10), justify='left', anchor='w', wraplength=250,
+        ).pack(side='left', fill='both')
+        close = tk.Label(frame, text='✕', bg=bubble_bg, fg='#7A6A55', font=('Segoe UI', 8, 'bold'), cursor='hand2')
+        close.pack(side='right', anchor='n', padx=(6, 0))
+        close.bind('<Button-1>', lambda _e: self._close_say())
+        for w in (frame, face):
+            w.bind('<Double-Button-1>', lambda _e: (self._close_say(), self._handle_action('open_panel')))
+        win.update_idletasks()
+        w, h = win.winfo_reqwidth(), win.winfo_reqheight()
+        wx, wy = self.root.winfo_x(), self.root.winfo_y()
+        x = wx + DIAL_CX - DIAL_R - w - 6
+        y = wy + DIAL_CY - h // 2
+        if x < 8:  # sem espaço à esquerda: embaixo da Alba
+            x = max(8, wx + DIAL_CX - w // 2)
+            y = wy + DIAL_CY + DIAL_R + 26
+        win.geometry(f'{w}x{h}+{int(x)}+{int(max(8, y))}')
+        if os.name == 'nt':
+            try:
+                u = C.WinDLL('user32')
+                hwnd_t = int(win.winfo_id())
+                parent = u.GetParent(hwnd_t)
+                if parent:
+                    hwnd_t = int(parent)
+                ex = u.GetWindowLongW(hwnd_t, -20)
+                u.SetWindowLongW(hwnd_t, -20, ex | 0x00000080 | 0x08000000)  # TOOLWINDOW | NOACTIVATE
+            except Exception:
+                pass
+        self._say_win = win
+        self._say_hide_job = self.root.after(int(seconds * 1000), self._close_say)
+
+    def _check_alba_messages(self):
+        try:
+            co = dict(self.store.coaching) if self.store.coaching else None
+        except Exception:
+            co = None
+        if not co or not co.get('id') or co.get('id') == self._last_coaching_id:
+            return
+        self._last_coaching_id = co.get('id')
+        if self.style != 'alba':
+            return
+        kind = co.get('kind')
+        if kind == 'praise':
+            self._cheer_until = time.monotonic() + 6.0
+            mood = 'cheer'
+        else:
+            mood = 'worried'
+        self._alba_say(co.get('message') or co.get('title') or '', mood=mood)
+
     def _tick(self):
         if self._closing or not self.root:
             return
@@ -1314,6 +1507,7 @@ class DesktopClockWidget:
             self._handle_action(cmd)
         self._redraw_clock()
         self._check_pilot_feedback()
+        self._check_alba_messages()
         if os.name == 'nt' and self.hwnd and not self.hidden_by_user:
             # Garante que Win+D nao suma com o relogio e que nunca cubra outras janelas
             u = C.WinDLL('user32')
@@ -1328,6 +1522,7 @@ class DesktopClockWidget:
             self.tray = _Win32TrayIcon(self.icon_path, self.request_command)
             self.tray.start()
             self._tick()
+            self._animate_face()
             self.root.mainloop()
         except Exception:
             try:

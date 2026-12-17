@@ -221,7 +221,7 @@
             <span class="brand-wordmark">compasso<span class="dot">.</span></span>
             <small class="tagline">aprendizagem autorregulada · ufrpe</small>
           </div>
-          <span class="st-badge">v4.2 PRO</span>
+          <span class="st-badge adv-only">v4.2 PRO</span>
           <button type="button" class="st-chip smart-pause-chip" id="smartPauseChip" title="Clique para alternar Modo Aula/Reunião (Smart Pause: adia avisos sem interromper)">
             <span class="privacy-dot"></span><span id="smartPauseChipText">Alertas inteligentes</span>
           </button>
@@ -230,14 +230,17 @@
         <div class="st-header-actions">
           <button type="button" class="simple-toggle simple-only" id="openFullPanel" title="Ver todos os dados e ferramentas">Painel completo</button>
           <button type="button" class="simple-toggle full-only" id="backToSimple" title="Voltar para a tela simples com a Alba"><span id="albaMini" class="alba-mini" aria-hidden="true"></span>Modo simples</button>
-          <button type="button" class="alba-pill mentor-pill" id="mentorCoachBtn" title="Mentor Científico: evidências, micro-práticas guiadas e personas">✦ Mentor</button>
-          <button type="button" class="alba-pill voice-pill" id="voiceCoachBtn" title="Comando de voz e diálogo local com o Compasso">🎙 Voz</button>
-          <button type="button" class="alba-pill" data-sessao="1" title="Pausa de respiração guiada (1 min)">◌ Respirar</button>
-          <button type="button" id="widgetToggle" title="Modo Widget (Relógio compacto)"><span id="widgetToggleLabel">Relógio</span></button>
+          <button type="button" class="alba-pill mentor-pill adv-only" id="mentorCoachBtn" title="Mentor Científico: evidências, micro-práticas guiadas e personas">✦ Mentor</button>
+          <button type="button" class="alba-pill voice-pill adv-only" id="voiceCoachBtn" title="Comando de voz e diálogo local com o Compasso">🎙 Voz</button>
+          <button type="button" class="alba-pill adv-only" data-sessao="1" title="Pausa de respiração guiada (1 min)">◌ Respirar</button>
+          <button type="button" class="adv-only" id="widgetToggle" title="Modo Widget (Relógio compacto)"><span id="widgetToggleLabel">Relógio</span></button>
           <button type="button" id="logoutBtn" class="user-pill-btn" title="Trocar perfil"><span id="userBadgeName" class="st-avatar">Perfil</span></button>
           <details class="header-more-menu" id="headerMoreMenu">
             <summary title="Mais controles de aparência e janela" aria-label="Mais opções">⋯</summary>
             <div class="header-more-panel">
+              <button type="button" class="lean-only" id="menuMentor" title="Exercícios guiados e explicações">✦ Exercícios guiados</button>
+              <button type="button" class="lean-only" id="menuVoice" title="Falar com o Compasso">🎙 Falar com a Alba</button>
+              <button type="button" class="lean-only" data-sessao="1" title="Pausa de respiração guiada (1 min)">◌ Respirar 1 min</button>
               <button type="button" class="cena-pill" id="cena" title="Alternar cena de luz"><i></i><span id="cenaNome">Névoa verde</span></button>
               <button type="button" id="breatheToggle" title="Micropausa respiratória 4-4-4">Respiração 4-4-4</button>
               <button type="button" id="openTutorial" title="Guia rápido">Guia rápido</button>
@@ -255,7 +258,7 @@
           <button data-tab="report">Relatório</button>
           <button data-tab="insights">Dicas</button>
         </nav>
-        <div class="layout-switcher" role="group" aria-label="Visualização">
+        <div class="layout-switcher adv-only" role="group" aria-label="Visualização">
           <button type="button" class="layout-btn active" data-layout-mode="split" title="Colunas lado a lado">Colunas</button>
           <button type="button" class="layout-btn" data-layout-mode="hero" title="Cronômetro amplo">Amplo</button>
           <button type="button" class="layout-btn" data-layout-mode="stack" title="Lista compacta">Lista</button>
@@ -338,7 +341,7 @@
   <!-- ABA 1: ESTUDO (ENXUTA E CALMA) -->
   <section id="focus" class="page">
     <!-- FAIXA COMPACTA DE CENÁRIO + LOGOTIPO 3D -->
-    <article class="studio-strip studio-strip--slim st-card">
+    <article class="studio-strip studio-strip--slim st-card adv-only">
       <div class="studio-strip__txt">
         <p class="eyebrow"><i></i>ESTUDO AUTORREGULADO · 100% AUTOMÁTICO</p>
         <h1>No seu <em>ritmo.</em></h1>
@@ -364,7 +367,7 @@
     </article>
 
     <!-- FAIXA DE ACESSO DIRETO (1 CLIQUE · ZERO MENU ESCONDIDO) -->
-    <article class="quick-hub st-card" aria-label="Acesso rápido ao Mentor Científico e autonomia">
+    <article class="quick-hub st-card adv-only" aria-label="Acesso rápido ao Mentor Científico e autonomia">
       <div class="quick-hub__status">
         <span class="quick-pill quick-pill--ctx" id="liveContextBadge" title="Classificação automática do contexto da aba/janela atual">Contexto: Aguardando</span>
         <span class="quick-pill quick-pill--autonomy" id="autonomyChip" title="Autonomia Cognitiva (Scaffolding Fading): conforme seus hábitos melhoram, o Compasso reduz avisos automaticamente">Autonomia · Guia Ativo</span>
@@ -440,7 +443,7 @@
       </article>
 
       <!-- COPILOTO IA RESUMIDO (1 LINHA + 3 NÚMEROS + DETALHES RECOLHIDOS) -->
-      <article class="cognitive-twin-card cognitive-twin-card--slim st-card" id="cognitiveTwinCard">
+      <article class="cognitive-twin-card cognitive-twin-card--slim st-card adv-only" id="cognitiveTwinCard">
         <div class="section-heading">
           <div class="jarvis-inline-head">
             <span class="jarvis-live-dot"></span>
@@ -599,7 +602,7 @@
         <p id="calibrationSaved" class="calibration-saved" hidden>Calibrado. <button id="forgetCalibration" type="button">Resetar</button></p>
       </article>
 
-      <article class="signals-card signals-card--slim st-card">
+      <article class="signals-card signals-card--slim st-card adv-only">
         <div class="section-heading">
           <h2 class="st-card-title">Sinais ao vivo</h2>
           <label class="classify-inline">
@@ -780,7 +783,7 @@
     <div class="st-shell insights-minimal">
       <div class="st-page-head">
         <div>
-          <p class="eyebrow"><i></i>FASE 3 · AUTORREFLEXÃO</p>
+          <p class="eyebrow"><i></i>DICAS</p>
           <h1 class="st-title">Onde <em>melhorar.</em></h1>
         </div>
         <span class="st-chip info" id="insightsScenarioBadge">Programação</span>
@@ -832,7 +835,7 @@
       </article>
 
       <!-- GATILHOS (1 POR VEZ · VISÃO × HÁBITO · COMO EVITAR) -->
-      <article class="st-card edu-triggers-card" id="multimodalTriggersCard">
+      <article class="st-card edu-triggers-card adv-only" id="multimodalTriggersCard">
         <div class="section-heading">
           <h2 class="st-card-title">Gatilhos · Visão × Comportamento</h2>
           <span class="badge" id="triggerSummaryBadge">Monitorando</span>
@@ -878,7 +881,7 @@
       </article>
 
       <!-- FASE DE TESTES · FEEDBACK DE ACURÁCIA & PESQUISA PÓS-INSTALAÇÃO (1 HORA) -->
-      <article class="st-card pilot-feedback-card" id="pilotFeedbackCard">
+      <article class="st-card pilot-feedback-card adv-only" id="pilotFeedbackCard">
         <div class="section-heading">
           <h2 class="st-card-title">Fase de Testes · Feedback &amp; Piloto (1h)</h2>
           <span class="badge" id="pilotSurveyStatusBadge">Aguardando 1h</span>
@@ -917,6 +920,11 @@
       <button type="button" class="compact" id="reviewConsent">Revisar permissões</button>
     </div>
     <div class="footer-right">
+      <label class="mov" title="Mostra todas as ferramentas, medidas e cartões técnicos">
+        <span>Modo avançado</span>
+        <input type="checkbox" id="advancedMode">
+        <i></i>
+      </label>
       <label class="mov">
         <span>Efeitos de movimento</span>
         <input type="checkbox" id="mov" checked>
